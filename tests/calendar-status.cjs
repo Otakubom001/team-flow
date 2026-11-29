@@ -23,6 +23,7 @@ async function roundTrip(status) {
     const ctx = vm.createContext({originalRows: new Map(), sb: {from: () => query},
         currentStudio: 'enil', studiosEnabled: false, rowStudio: r => r.studio_id || 'enil', scoped: q => q,
         STATUS_LABELS: {waiting_clip: 'Waiting', making_clip: 'Clip', making_image: 'Image', ready: 'Ready', posted: 'Posted'},
+        isReadyToPost: c => c.status === 'ready',
         loadData: () => ({contents: []}), genId: () => 'test', showToast() {}});
     vm.runInContext(code, ctx);
     vm.runInContext(dashboardCode, ctx);
@@ -64,7 +65,38 @@ async function roundTrip(status) {
     assert.equal(vm.runInContext('item.status', ctx), 'ready');
     assert.equal(vm.runInContext('item.content', ctx), '<p>Old</p>');
 }
+// Per-studio statuses: real STUDIOS config + helpers from index.html.
+function studioStatuses() {
+    const studioCode = script.slice(script.indexOf('const STUDIOS'), script.indexOf('const DEFAULT_STUDIO'));
+    const tabCode = script.slice(script.indexOf('function storyTab'), script.indexOf('function showDashboardQueue'));
+    const labels = script.slice(script.indexOf('const STATUS_LABELS'), script.indexOf('const STATUS_COLORS'));
+    const options = [];
+    const select = {replaceChildren() { options.length = 0; }, add(o) { options.push(o); }, value: ''};
+    const ctx = vm.createContext({Option: function (label, value) { this.label = label; this.value = value; }});
+    vm.runInContext(labels + studioCode + tabCode + ';var currentStudio="ladyploy";function studio(){return STUDIOS[currentStudio];}', ctx);
+    const run = expr => vm.runInContext(expr, ctx);
+    ctx.select = select;
+    // Ladyploy: exactly three steps, both "ready" steps count as ready to post.
+    run('fillStatusSelect(select, "making_image")');
+    assert.deepEqual(options.map(o => o.label), ['คอนเทนต์ภาพพร้อมโพสต์', 'คอนเทนต์วิดีโอพร้อมโพสต์', 'โพสต์แล้ว']);
+    assert.equal(select.value, 'making_image');
+    assert.equal(run('statusLabel("ready")'), 'คอนเทนต์วิดีโอพร้อมโพสต์');
+    assert.equal(run('studio().defaultStatus'), 'making_image');
+    assert.deepEqual(['making_image', 'ready', 'posted'].map(s => run('storyTab({status:"' + s + '"})')), ['ready', 'ready', 'archive']);
+    assert.equal(run('workingTab()'), 'ready');
+    // An older status is kept selectable instead of being changed silently.
+    run('fillStatusSelect(select, "waiting_clip")');
+    assert.equal(options.at(-1).value, 'waiting_clip');
+    assert.equal(select.value, 'waiting_clip');
+    // อีนิล keeps its five steps unchanged.
+    run('currentStudio="enil"; fillStatusSelect(select, null, {all:"ทุกสถานะ", skipPosted:true})');
+    assert.deepEqual(options.map(o => o.value), ['all', 'waiting_clip', 'making_clip', 'making_image', 'ready']);
+    assert.equal(run('statusLabel("making_image")'), 'ทำคอนเทนต์ภาพ');
+    assert.deepEqual(['waiting_clip', 'making_image', 'ready'].map(s => run('storyTab({status:"' + s + '"})')), ['active', 'active', 'ready']);
+    assert.equal(run('workingTab()'), 'active');
+}
 (async () => {
     for (const status of ['waiting_clip', 'making_clip', 'making_image', 'ready']) await roundTrip(status);
-    console.log('PASS: all original statuses, reload, move date, conflict rollback, removal and legacy records');
+    studioStatuses();
+    console.log('PASS: all original statuses, reload, move date, conflict rollback, removal and legacy records, per-studio statuses (Ladyploy 3 steps, อีนิล unchanged)');
 })().catch(error => { console.error(error); process.exitCode = 1; });

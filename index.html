@@ -568,7 +568,7 @@ body {
 <div class="stats-grid">
     <button class="stat-card" id="stat-scheduled" style="--accent:#6C5CE7" onclick="showDashboardQueue('scheduled')"><i class="stat-icon fas fa-calendar-check"></i><span><strong class="stat-number">0</strong>ตั้งเวลาโพสต์แล้ว</span></button>
     <button class="stat-card" id="stat-posted" style="--accent:#16866E" onclick="showDashboardQueue('posted')"><i class="stat-icon fas fa-check-circle"></i><span><strong class="stat-number">0</strong>โพสต์แล้วทั้งหมด</span></button>
-    <button class="stat-card" id="stat-waiting" style="--accent:#D18A24" onclick="showDashboardQueue('waiting')"><i class="stat-icon fas fa-film"></i><span><strong class="stat-number">0</strong>รอทำคลิป</span></button>
+    <button class="stat-card" id="stat-waiting" data-studio-only="enil" style="--accent:#D18A24" onclick="showDashboardQueue('waiting')"><i class="stat-icon fas fa-film"></i><span><strong class="stat-number">0</strong>รอทำคลิป</span></button>
     <button class="stat-card" id="stat-unscheduled" style="--accent:#16866E" onclick="showDashboardQueue('unscheduled')"><i class="stat-icon fas fa-calendar-plus"></i><span><strong class="stat-number">0</strong>พร้อมโพสต์แต่ยังไม่เลือกวัน</span></button>
 </div>
             <div class="dashboard-grid">
@@ -610,7 +610,7 @@ body {
                 </button>
             </div>
             <div class="content-tabs">
-                <button class="content-tab active" data-tab="active" onclick="switchContentTab('active')">
+                <button class="content-tab active" data-tab="active" data-studio-only="enil" onclick="switchContentTab('active')">
                     <i class="fas fa-edit"></i> กำลังทำ <span class="tab-count" id="tab-count-active">0</span>
                 </button>
                 <button class="content-tab" data-tab="ready" onclick="switchContentTab('ready')">พร้อมโพสต์ <span id="tab-count-ready" class="tab-count">0</span></button>
@@ -648,7 +648,7 @@ body {
                 <h1><i class="fas fa-columns"></i> สถานะงาน</h1>
             </div>
             <div class="kanban-board" id="kanban-board">
-                <div class="kanban-column" data-status="waiting_clip">
+                <div class="kanban-column" data-status="waiting_clip" data-studio-only="enil">
                     <div class="column-header" style="--col-color:#FDCB6E">
                         <span class="col-dot"></span>
                         <h3>รอทำคลิป</h3>
@@ -656,7 +656,7 @@ body {
                     </div>
                     <div class="column-body" id="col-waiting_clip"></div>
                 </div>
-                <div class="kanban-column" data-status="making_clip">
+                <div class="kanban-column" data-status="making_clip" data-studio-only="enil">
                     <div class="column-header" style="--col-color:#6C5CE7">
                         <span class="col-dot"></span>
                         <h3>ทำคลิป AI</h3>
@@ -1210,10 +1210,28 @@ function saveData(d) {
 // never loading, showing or writing another studio's work by mistake.
 const STUDIOS = {
     enil: { id: 'enil', name: 'อีนิล', topbar: 'ทีมอีนิล', mark: 'CREATE WITH PURPOSE',
-        members: ['พลอย', 'บอม', 'เพชร'], pages: ['dashboard', 'content', 'ideas', 'workflow', 'calendar', 'publish'] },
+        members: ['พลอย', 'บอม', 'เพชร'], pages: ['dashboard', 'content', 'ideas', 'workflow', 'calendar', 'publish'],
+        statuses: STATUS_LABELS, defaultStatus: 'waiting_clip', readyStatuses: ['ready'] },
+    // Ladyploy has only three steps. They reuse the existing status values so no
+    // database change is needed: making_image = image ready, ready = video ready.
     ladyploy: { id: 'ladyploy', name: 'Ladyploy.Studio', topbar: 'Ladyploy.Studio', mark: 'LEARN AI · CREATE BEAUTIFULLY',
-        members: [], pages: ['dashboard', 'content', 'ideas', 'workflow', 'calendar', 'trends'] }
+        members: [], pages: ['dashboard', 'content', 'ideas', 'workflow', 'calendar', 'trends'],
+        statuses: { making_image: 'คอนเทนต์ภาพพร้อมโพสต์', ready: 'คอนเทนต์วิดีโอพร้อมโพสต์', posted: 'โพสต์แล้ว' },
+        defaultStatus: 'making_image', readyStatuses: ['making_image', 'ready'] }
 };
+function statusLabel(status) { return studio().statuses[status] || STATUS_LABELS[status] || status; }
+function isReadyToPost(c) { return studio().readyStatuses.includes(c.status); }
+// The studio's statuses; an older value a story still has stays selectable so
+// opening and saving it never changes its status silently.
+function fillStatusSelect(select, current, options = {}) {
+    select.replaceChildren();
+    if (options.all) select.add(new Option(options.all, 'all'));
+    for (const [value, label] of Object.entries(studio().statuses)) {
+        if (!(options.skipPosted && value === 'posted')) select.add(new Option(label, value));
+    }
+    if (current && current !== 'all' && !studio().statuses[current] && STATUS_LABELS[current]) select.add(new Option(STATUS_LABELS[current] + ' (เดิม)', current));
+    select.value = current || (options.all ? 'all' : studio().defaultStatus);
+}
 const DEFAULT_STUDIO = 'enil';
 function readSavedStudio() {
     try { const id = localStorage.getItem('teamflow_studio'); return STUDIOS[id] ? id : DEFAULT_STUDIO; }
@@ -1505,6 +1523,13 @@ function applyStudioChrome() {
     const mobile = byId('studio-select-mobile');
     mobile.value = s.id;
     mobile.querySelector('option[value="ladyploy"]').disabled = studiosEnabled === false;
+    // Status names follow the studio (Ladyploy: image ready / video ready / posted).
+    for (const status of ['making_image', 'ready']) {
+        document.querySelector('.kanban-column[data-status="' + status + '"] h3').textContent = statusLabel(status);
+    }
+    fillStatusSelect(byId('content-filter-status'), 'all', { all: 'ทุกสถานะ', skipPosted: true });
+    if (currentContentTab === 'active' && workingTab() !== 'active') currentContentTab = workingTab();
+    document.querySelectorAll('.content-tab').forEach(btn => btn.classList.toggle('active', btn.dataset.tab === currentContentTab));
     const note = byId('studio-switch-note');
     note.hidden = studiosEnabled !== false;
     note.textContent = 'Ladyploy.Studio จะใช้ได้หลังรัน migration ของ Studio ในฐานข้อมูล';
@@ -1643,7 +1668,7 @@ function openContentModal(content) {
         document.getElementById('content-id').value = content.id;
         document.getElementById('content-title').value = content.title;
         document.getElementById('content-assigned').value = content.assignedTo;
-        document.getElementById('content-status').value = content.status;
+        fillStatusSelect(document.getElementById('content-status'), content.status);
         document.getElementById('content-post-date').value = content.postDate || '';
         quill.root.innerHTML = content.content || '';
         deleteBtn.style.display = 'inline-flex';
@@ -1652,7 +1677,7 @@ function openContentModal(content) {
         document.getElementById('content-id').value = '';
         document.getElementById('content-title').value = '';
         document.getElementById('content-assigned').value = 'พลอย';
-        document.getElementById('content-status').value = 'waiting_clip';
+        fillStatusSelect(document.getElementById('content-status'), studio().defaultStatus);
         document.getElementById('content-post-date').value = '';
         quill.root.innerHTML = '';
         deleteBtn.style.display = 'none';
@@ -1743,6 +1768,8 @@ function renderKanban() {
                 var kanbanBadge = '';
                 if (c.status === 'making_image') {
                     kanbanBadge = '<div style="margin-top:8px"><span class="image-badge"><i class="fas fa-image"></i> คอนเทนต์ภาพ</span></div>';
+                } else if (currentStudio === 'ladyploy' && c.status === 'ready') {
+                    kanbanBadge = '<div style="margin-top:8px"><span class="image-badge"><i class="fas fa-video"></i> คอนเทนต์วิดีโอ</span></div>';
                 } else {
                     var vclass = c.voiced ? 'voiced' : 'not-voiced';
                     var vicon = c.voiced ? 'fa-microphone' : 'fa-microphone-slash';
@@ -1786,7 +1813,7 @@ window.openStatusModal = function(id) {
     var content = data.contents.find(function(c) { return c.id === id; });
     if (!content) return;
     document.getElementById('status-item-title').textContent = content.title;
-    document.getElementById('new-status').value = content.status;
+    fillStatusSelect(document.getElementById('new-status'), content.status);
     document.getElementById('new-assigned').value = content.assignedTo;
     document.getElementById('modal-status').dataset.contentId = id;
     document.getElementById('modal-status').classList.add('show');
@@ -1884,7 +1911,7 @@ function renderCalendar() {
         dayEvents.forEach(function(ev) { eventsHtml += '<div class="cal-event-dot type-' + ev.type + '">' + esc(ev.title) + '</div>'; });
         scheduledContents.forEach(function(c) {
             var dotType = c.status === 'making_image' ? 'type-content-image' : 'type-content';
-            eventsHtml += '<div class="cal-event-dot ' + dotType + '" draggable="true" data-content-id="' + c.id + '" title="' + esc(c.title) + ' — ' + (STATUS_LABELS[c.status] || c.status) + '">' + esc(c.title) + '</div>';
+            eventsHtml += '<div class="cal-event-dot ' + dotType + '" draggable="true" data-content-id="' + c.id + '" title="' + esc(c.title) + ' — ' + statusLabel(c.status) + '">' + esc(c.title) + '</div>';
         });
         html += '<div class="' + classes + '" data-date="' + dateStr + '" onclick="selectCalDate(\'' + dateStr + '\')">' +
             '<div class="day-tools"><button type="button" class="day-number" aria-label="เลือกวันที่ ' + formatDate(dateStr) + '">' + dayNum + '</button>' +
@@ -2010,7 +2037,7 @@ function scheduledStoryRow(story) {
     const title = row.querySelector('.story-title');
     title.textContent = story.title;
     title.onclick = () => openContentForEdit(story.id);
-    row.querySelector('.de-type').textContent = STATUS_LABELS[story.status] || story.status;
+    row.querySelector('.de-type').textContent = statusLabel(story.status);
     const actions = row.querySelector('.schedule-actions'), form = row.querySelector('form');
     const [move, remove] = actions.querySelectorAll('button');
     const input = form.querySelector('input'), oldDate = story.postDate;
@@ -2019,7 +2046,7 @@ function scheduledStoryRow(story) {
         legacyReturnStatus = document.createElement('select');
         legacyReturnStatus.setAttribute('aria-label', 'สถานะที่จะคืนสำหรับงานเก่าที่ไม่ได้บันทึกสถานะเดิม');
         legacyReturnStatus.add(new Option('งานเก่า: เลือกสถานะที่จะคืน', ''));
-        for (const [status, label] of Object.entries(STATUS_LABELS)) {
+        for (const [status, label] of Object.entries(studio().statuses)) {
             if (status !== 'posted') legacyReturnStatus.add(new Option(label, status));
         }
         actions.append(legacyReturnStatus);
@@ -2054,7 +2081,7 @@ function scheduledStoryRow(story) {
             renderCalendar();
             renderKanban(); renderContentList(); renderDashboard();
             if (byId('picker-panel').open) renderPicker();
-            showToast(nextDate ? 'ย้ายไปวันที่ ' + formatDate(nextDate) + ' แล้ว' : 'เอาออกจากปฏิทินแล้ว สถานะ: ' + STATUS_LABELS[story.status]);
+            showToast(nextDate ? 'ย้ายไปวันที่ ' + formatDate(nextDate) + ' แล้ว' : 'เอาออกจากปฏิทินแล้ว สถานะ: ' + statusLabel(story.status));
         } catch {
             showToast('บันทึกวันโพสต์ไม่สำเร็จ กรุณาลองอีกครั้ง');
         } finally { row.inert = false; }
@@ -2164,7 +2191,7 @@ const dashboardViews = {
     scheduled: ['ตั้งเวลาโพสต์แล้ว', isCalendarScheduled],
     posted: ['โพสต์แล้วทั้งหมด', c => c.status === 'posted' && !isCalendarScheduled(c)],
     waiting: ['รอทำคลิป', c => c.status === 'waiting_clip'],
-    unscheduled: ['พร้อมโพสต์แต่ยังไม่เลือกวัน', c => c.status === 'ready' && !c.postDate]
+    unscheduled: ['พร้อมโพสต์แต่ยังไม่เลือกวัน', c => isReadyToPost(c) && !c.postDate]
 };
 let dashboardView = 'scheduled';
 let dashboardPage = 0;
@@ -2178,8 +2205,10 @@ function localDay(d = new Date()) {
 }
 function storyTab(c) {
     if (c.status === 'posted') return 'archive';
-    return c.status === 'ready' ? 'ready' : 'active';
+    return isReadyToPost(c) ? 'ready' : 'active';
 }
+// Ladyploy has no in-progress step, so its stories live in "พร้อมโพสต์" and "คลังโพสต์แล้ว".
+function workingTab() { return studio().readyStatuses.length > 1 ? 'ready' : 'active'; }
 function showDashboardQueue(view, page = 0) {
     dashboardView = view;
     const contents = loadData().contents;
@@ -2225,13 +2254,13 @@ function renderContentList() {
     for(const tab of ['active','ready','archive']) byId('tab-count-'+tab).textContent=contents.filter(c=>storyTab(c)===tab).length;
     const search=byId('content-search').value.trim().toLocaleLowerCase();
     const status=byId('content-filter-status'), member=studio().members.length ? byId('content-filter-member').value : 'all';
-    status.hidden=currentContentTab!=='active';
+    status.hidden=currentContentTab!==workingTab();
     const rows=contents.filter(c=>storyTab(c)===currentContentTab && c.title.toLocaleLowerCase().includes(search)
         && (member==='all'||c.assignedTo===member) && (status.hidden||status.value==='all'||c.status===status.value))
         .sort((a,b)=>String(b.updatedAt).localeCompare(String(a.updatedAt)) || a.id.localeCompare(b.id));
     storyPage=Math.max(0,Math.min(storyPage,Math.ceil(rows.length/10)-1));
     byId('content-list').innerHTML=rows.length ? '<div class="story-line story-head"><span>เรื่อง</span><span class="story-owner">ผู้รับผิดชอบ</span><span>สถานะ</span><span>วันโพสต์</span></div>'+rows.slice(storyPage*10,storyPage*10+10).map(c=>
-        '<div class="story-line"><button class="story-title" onclick="openContentForEdit(\''+safeId(c.id)+'\')">'+esc(c.title)+'</button><span class="story-owner">'+esc(c.assignedTo || '—')+'</span><span class="row-status"><span class="status-badge status-'+safeId(c.status)+'">'+esc(STATUS_LABELS[c.status]||c.status)+'</span>'+
+        '<div class="story-line"><button class="story-title" onclick="openContentForEdit(\''+safeId(c.id)+'\')">'+esc(c.title)+'</button><span class="story-owner">'+esc(c.assignedTo || '—')+'</span><span class="row-status"><span class="status-badge status-'+safeId(c.status)+'">'+esc(statusLabel(c.status))+'</span>'+
         (c.status==='making_image'?'':'<button class="voice-chip" onclick="toggleVoice(\''+safeId(c.id)+'\',event)">'+(c.voiced?'พากย์แล้ว':'ยังไม่พากย์')+'</button>')+'</span><span>'+esc(c.postDate?formatDateShort(c.postDate):'—')+'</span></div>'
     ).join('') : '<div class="empty-state">ไม่พบเนื้อเรื่อง</div>';
     pager('story-pager',storyPage,rows.length,10,p=>{storyPage=p;renderContentList();});
@@ -2359,14 +2388,14 @@ function initKanbanDragDrop() {
 function renderPicker() {
     const list=byId('picker-list'), keyword=byId('picker-search').value.trim().toLowerCase();
     const rows=loadData().contents.filter(c=>c.status!=='posted' && c.title.toLowerCase().includes(keyword));
-    const priority=c=>c.status==='ready' && !c.postDate?0:!c.postDate?1:2;
+    const priority=c=>isReadyToPost(c) && !c.postDate?0:!c.postDate?1:2;
     rows.sort((a,b)=>priority(a)-priority(b)||a.title.localeCompare(b.title,'th'));
     list.replaceChildren();
     for(const c of rows) {
         const label=document.createElement('label'), input=document.createElement('input'), text=document.createElement('span'), detail=document.createElement('small');
         input.type='checkbox';input.checked=checkedStories.has(c.id);
         input.onchange=()=>{if(input.checked)checkedStories.add(c.id);else checkedStories.delete(c.id);updatePickerButton();};
-        text.textContent=c.title;detail.textContent=STATUS_LABELS[c.status]+' · '+(c.postDate?'ย้ายจาก '+formatDateShort(c.postDate):'ยังไม่เลือกวัน');
+        text.textContent=c.title;detail.textContent=statusLabel(c.status)+' · '+(c.postDate?'ย้ายจาก '+formatDateShort(c.postDate):'ยังไม่เลือกวัน');
         text.append(detail);label.append(input,text);list.append(label);
     }
     if(!rows.length) list.textContent='ไม่พบงานที่เลือกได้';
@@ -2420,8 +2449,8 @@ applyStudioChrome();
 renderDashboard();
 initCalendar();
     </script>
-    <script src="ideas.js?v=1"></script>
-    <script src="trends.js?v=5"></script>
+    <script src="ideas.js?v=2"></script>
+    <script src="trends.js?v=6"></script>
     <script src="publish-rules.js?v=2"></script>
     <script src="publisher-storage.js?v=1"></script>
     <script src="buffer-client.js?v=4"></script>

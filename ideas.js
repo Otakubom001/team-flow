@@ -143,7 +143,7 @@
         if (n.tag) note.append(el('span', 'idea-note-tag', n.tag));
         if (n.source_url) note.append(el('span', 'idea-note-tag', '↗ มีลิงก์ต้นฉบับ'));
         const task = linkedContent(n, contents());
-        if (task) note.append(el('span', 'idea-note-done', '✓ เป็นงานแล้ว · ' + (STATUS_LABELS[task.status] || task.status)));
+        if (task) note.append(el('span', 'idea-note-done', '✓ เป็นงานแล้ว · ' + root.statusLabel(task.status)));
         note.onclick = () => openEditor(n);
         const tools = el('div', 'idea-tools');
         const colorBtn = el('button', '', 'สี');
@@ -235,12 +235,12 @@
         if (button) button.disabled = true;
         const now = new Date().toISOString();
         const { title, content } = taskFromNote(n);
-        const story = { id: root.genId(), title, content, assignedTo: null, status: 'waiting_clip', postDate: '',
+        const story = { id: root.genId(), title, content, assignedTo: null, status: root.studio().defaultStatus, postDate: '',
             createdAt: now, updatedAt: now, voiced: false, studioId: currentStudio };
         root.loadData().contents.push(story);
         if (!await root.saveContent(story)) { if (button) button.disabled = false; return false; }
         const linked = await updateNote(n, { content_id: story.id });
-        root.showToast(linked ? 'สร้าง “' + title.slice(0, 40) + '” ในเนื้อเรื่องแล้ว (รอทำคลิป)'
+        root.showToast(linked ? 'สร้าง “' + title.slice(0, 40) + '” ในเนื้อเรื่องแล้ว (' + root.statusLabel(story.status) + ')'
             : 'สร้างงานแล้ว แต่ผูกกับโพสต์อิทไม่สำเร็จ ดูงานได้ในหน้าเนื้อเรื่อง');
         return true;
     }

@@ -315,7 +315,7 @@
         const now = new Date().toISOString();
         const idea = {
             id: root.genId(), title: String(item.title).slice(0, 200), content: ideaHtml(item, sourceName),
-            assignedTo: null, status: 'waiting_clip', postDate: '', createdAt: now, updatedAt: now,
+            assignedTo: null, status: root.studio().defaultStatus, postDate: '', createdAt: now, updatedAt: now,
             voiced: false, studioId: STUDIO_ID
         };
         root.loadData().contents.push(idea);
