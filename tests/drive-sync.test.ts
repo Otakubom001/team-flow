@@ -1,0 +1,232 @@
+// Run: deno test tests/drive-sync.test.ts
+import { assert, assertEquals, assertMatch } from 'jsr:@std/assert@1';
+import { alreadyInWeb, classifyFiles, createHandler, type DriveFile, missingParts, normalizeTitle, parseStoryFolder } from '../supabase/functions/drive-sync/index.ts';
+
+const file = (name: string, folder?: string): DriveFile => ({
+  id: 'f' + Math.abs([...name].reduce((h, c) => (h * 31 + c.charCodeAt(0)) | 0, 7)).toString(36).padEnd(12, 'x'),
+  name, folder, mimeType: /\.mp4$/.test(name) ? 'video/mp4' : /\.png$/.test(name) ? 'image/png' : /\.gdoc$/.test(name) ? 'application/vnd.google-apps.document' : 'application/octet-stream',
+});
+
+// File layouts copied from the real "1.การ์ตูนเรื่องสั้น AI" folders (names only).
+const LAYOUTS: Record<string, DriveFile[]> = {
+  '12.ห้ามดับตะเกียงที่ท่าน้ำ': ['ห้ามดับตะเกียงที่ท่าน้ำ_ตอนที่1.mp4', 'ห้ามดับตะเกียงที่ท่าน้ำ_ตอนที่2.mp4', 'ห้ามดับตะเกียงที่ท่าน้ำ_ตอนที่3.mp4',
+    'ห้ามดับตะเกียงที่ท่าน้ำ_รวม3ตอนจบ_แนวนอน.mp4', 'ปก_ห้ามดับตะเกียงที่ท่าน้ำ_YouTube.png', 'ปกแนวตั้ง_ห้ามดับตะเกียงที่ท่าน้ำ_ตอนที่1.png',
+    'ปกแนวตั้ง_ห้ามดับตะเกียงที่ท่าน้ำ_ตอนที่2.png', 'ปกแนวตั้ง_ห้ามดับตะเกียงที่ท่าน้ำ_ตอนที่3.png'].map(n => file(n)),
+  '11.ห้ามไขลานย้อนเวลา': [file('คำโพส Facebook และ YouTube - ห้ามไขลานย้อนเวลา.gdoc'),
+    ...['ห้ามไขลานย้อนเวลา_ตอนที่1.mp4', 'ห้ามไขลานย้อนเวลา_ตอนที่2.mp4', 'ห้ามไขลานย้อนเวลา_ตอนที่3.mp4', 'ห้ามไขลานย้อนเวลา_รวม3ตอนจบ_แนวนอน.mp4'].map(n => file(n, 'Render')),
+    ...['ปกแนวตั้ง_ห้ามไขลานย้อนเวลา_ตอนที่1.png', 'ปกแนวตั้ง_ห้ามไขลานย้อนเวลา_ตอนที่2.png', 'ปกแนวตั้ง_ห้ามไขลานย้อนเวลา_ตอนที่3.png', 'ปก_ห้ามไขลานย้อนเวลา_YouTube.png'].map(n => file(n, 'ปก'))],
+  '9.ไรเดอร์กะดึก': [...['ไรเดอร์กะดึก ตอนที่ 1.mp4', 'ไรเดอร์กะดึก ตอนที่ 2.mp4', 'ไรเดอร์กะดึก ตอนที่ 3.mp4', 'ไรเดอร์กะดึก รวมตอนที่ 1-3.mp4'].map(n => file(n)),
+    ...['ไรเดอร์กะดึก_EP1_9x16.mp4', 'ไรเดอร์กะดึก_EP2_9x16.mp4', 'ไรเดอร์กะดึก_EP3_9x16.mp4'].map(n => file(n, 'original')),
+    ...['ปก_ไรเดอร์กะดึก_YouTube.png', 'ปกแนวตั้ง_ไรเดอร์กะดึก_ตอนที่1.png', 'ปกแนวตั้ง_ไรเดอร์กะดึก_ตอนที่2.png', 'ปกแนวตั้ง_ไรเดอร์กะดึก_ตอนที่3.png'].map(n => file(n, 'ปก'))],
+  '8.รถตู้เที่ยวสุดท้าย': [...['รถตู้ ตอนที่ 1.mp4', 'รถตู้ ตอนที่ 2.mp4', 'รถตู้ ตอนที่ 3.mp4', 'รถตู้ ตอนที่1-3.mp4'].map(n => file(n, 'Render')),
+    ...['ปก_รถตู้เที่ยวสุดท้าย_YouTube.png', 'ปกแนวตั้ง_รถตู้เที่ยวสุดท้าย_ตอนที่1.png', 'ปกแนวตั้ง_รถตู้เที่ยวสุดท้าย_ตอนที่2.png', 'ปกแนวตั้ง_รถตู้เที่ยวสุดท้าย_ตอนที่3.png'].map(n => file(n, 'ปก'))],
+  '10.ศพที่ 13': [file('ศพที่ 13 สมบูรณ์.mp4'), file('ปกศพที่ 13.png')],
+  '4.ห้ามไลฟ์สดในห้อง13': ['ห้ามไลฟ์สดในห้อง13_ตอนที่1.mp4', 'ห้ามไลฟ์สดในห้อง13_ตอนที่2.mp4', 'ห้ามไลฟ์สดในห้อง13_ตอนที่3.mp4', 'ห้ามไลฟ์สดในห้อง13_รวม3ตอน_แนวนอน.mp4',
+    'ห้ามไลฟ์สดในห้อง13 ตอนที่1-3 Youtube.mp4', 'ทดสอบการเดิน.mp4', 'ตัวละคร_ห้ามไลฟ์สดในห้อง13.jpg', 'ปก_ห้ามไลฟ์สดในห้อง13_YouTube.png',
+    'ปกแนวตั้ง_ห้ามไลฟ์สดในห้อง13_ตอนที่1.png', 'ปกแนวตั้ง_ห้ามไลฟ์สดในห้อง13_ตอนที่2.png', 'ปกแนวตั้ง_ห้ามไลฟ์สดในห้อง13_ตอนที่3.png'].map(n => file(n)),
+};
+
+Deno.test('story folder names', () => {
+  assertEquals(parseStoryFolder('12.ห้ามดับตะเกียงที่ท่าน้ำ'), { number: 12, title: 'ห้ามดับตะเกียงที่ท่าน้ำ' });
+  assertEquals(parseStoryFolder('10.ศพที่ 13'), { number: 10, title: 'ศพที่ 13' });
+  assertEquals(parseStoryFolder('0.ลงแล้ว'), null);
+  assertEquals(parseStoryFolder('Render'), null);
+});
+
+Deno.test('every real folder layout is recognised', () => {
+  for (const name of ['12.ห้ามดับตะเกียงที่ท่าน้ำ', '11.ห้ามไขลานย้อนเวลา', '9.ไรเดอร์กะดึก', '8.รถตู้เที่ยวสุดท้าย', '4.ห้ามไลฟ์สดในห้อง13']) {
+    assertEquals(missingParts(classifyFiles(LAYOUTS[name])), [], name);
+  }
+  // One combined video and one cover: not a 3-episode series yet.
+  assertEquals(missingParts(classifyFiles(LAYOUTS['10.ศพที่ 13'])).length, 8);
+  const rider = classifyFiles(LAYOUTS['9.ไรเดอร์กะดึก']);
+  assertEquals(rider.episodes[1].name, 'ไรเดอร์กะดึก ตอนที่ 1.mp4', 'finished clip beats the raw "original" render');
+  assertEquals(rider.horizontal!.name, 'ไรเดอร์กะดึก รวมตอนที่ 1-3.mp4');
+  const live = classifyFiles(LAYOUTS['4.ห้ามไลฟ์สดในห้อง13']);
+  assertEquals(live.episodes[3].name, 'ห้ามไลฟ์สดในห้อง13_ตอนที่3.mp4', '"ห้อง13" is not episode 3 of a compilation');
+  assertEquals(classifyFiles(LAYOUTS['11.ห้ามไขลานย้อนเวลา']).notes.length, 1, 'caption doc picked up');
+  const partial = LAYOUTS['12.ห้ามดับตะเกียงที่ท่าน้ำ'].filter(f => !/ตอนที่2\.png|รวม/.test(f.name));
+  assertEquals(missingParts(classifyFiles(partial)), ['คลิปรวมแนวนอน', 'ปกตอนที่ 2']);
+});
+
+Deno.test('existing stories are matched by title despite emoji, spaces and "AI"', () => {
+  const titles = ['🎦AI  ไรเดอร์กะดึก ตอนที่ 1', '🎥 ศพที่ 13', '🎦รถตู้เที่ยวสุดท้าย ตอนที่ 3'];
+  assert(alreadyInWeb('ไรเดอร์กะดึก', titles));
+  assert(alreadyInWeb('รถตู้เที่ยวสุดท้าย', titles));
+  assert(alreadyInWeb('ศพที่ 13', titles));
+  assert(!alreadyInWeb('ห้ามดับตะเกียงที่ท่าน้ำ', titles));
+  assertEquals(normalizeTitle('🎦 ห้าม, ไขลาน!'), 'ห้ามไขลาน');
+});
+
+// ---- Handler with a fake Google and a fake database ----------------------------
+async function serviceAccount() {
+  const pair = await crypto.subtle.generateKey({ name: 'RSASSA-PKCS1-v1_5', modulusLength: 2048, publicExponent: new Uint8Array([1, 0, 1]), hash: 'SHA-256' }, true, ['sign', 'verify']);
+  const der = new Uint8Array(await crypto.subtle.exportKey('pkcs8', pair.privateKey));
+  const pem = '-----BEGIN PRIVATE KEY-----\n' + btoa(String.fromCharCode(...der)).replace(/(.{64})/g, '$1\n') + '\n-----END PRIVATE KEY-----\n';
+  return { json: JSON.stringify({ type: 'service_account', client_email: 'teamflow@test.iam.gserviceaccount.com', private_key: pem, token_uri: 'https://oauth2.googleapis.com/token' }), publicKey: pair.publicKey };
+}
+
+type Row = Record<string, any>;
+function world(publicKey: CryptoKey, folders: Record<string, DriveFile[]>) {
+  const db: Record<string, Row[]> = { drive_sync_runs: [], drive_imports: [], contents: [{ id: 'old', title: '🎦AI  ไรเดอร์กะดึก ตอนที่ 1', studio_id: 'enil' }] };
+  const drive = new Map<string, DriveFile[]>(); // parent id -> children
+  const ids = new Map<string, string>();
+  const idOf = (path: string) => { if (!ids.has(path)) ids.set(path, 'id' + String(ids.size).padStart(12, '0')); return ids.get(path)!; };
+  const root = idOf('root');
+  drive.set(root, []);
+  for (const [name, files] of Object.entries(folders)) {
+    const fid = idOf(name);
+    drive.get(root)!.push({ id: fid, name, mimeType: 'application/vnd.google-apps.folder' });
+    const top: DriveFile[] = [];
+    for (const f of files) {
+      if (f.folder) {
+        const sid = idOf(name + '/' + f.folder);
+        if (!top.some(t => t.id === sid)) { top.push({ id: sid, name: f.folder, mimeType: 'application/vnd.google-apps.folder' }); drive.set(sid, []); }
+        drive.get(sid)!.push({ ...f, folder: undefined, id: idOf(name + '/' + f.folder + '/' + f.name) });
+      } else top.push({ ...f, id: idOf(name + '/' + f.name) });
+    }
+    drive.set(fid, top);
+  }
+  drive.get(root)!.push({ id: idOf('0'), name: '0.ลงแล้ว', mimeType: 'application/vnd.google-apps.folder' });
+  const calls: string[] = [];
+  let driveStatus = 200;
+  let nextRun = 1;
+  const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
+  const filter = (rows: Row[], params: URLSearchParams) => rows.filter(r => [...params].every(([k, v]) => {
+    if (['select', 'order', 'limit', 'on_conflict'].includes(k)) return true;
+    const [op, val] = [v.slice(0, v.indexOf('.')), v.slice(v.indexOf('.') + 1)];
+    return op === 'eq' ? String(r[k]) === decodeURIComponent(val) : op === 'lt' ? String(r[k]) < val : true;
+  }));
+  const fetch = (async (input: string | URL | Request, init: RequestInit = {}) => {
+    const url = new URL(String(input instanceof Request ? input.url : input));
+    calls.push(url.host + url.pathname);
+    if (url.href === 'https://oauth2.googleapis.com/token') {
+      const assertion = new URLSearchParams(String(init.body)).get('assertion')!;
+      const [h, p, s] = assertion.split('.');
+      const sig = Uint8Array.from(atob(s.replace(/-/g, '+').replace(/_/g, '/')), c => c.charCodeAt(0));
+      const ok = await crypto.subtle.verify('RSASSA-PKCS1-v1_5', publicKey, sig, new TextEncoder().encode(h + '.' + p));
+      const claims = JSON.parse(atob(p.replace(/-/g, '+').replace(/_/g, '/')));
+      if (!ok || claims.scope !== 'https://www.googleapis.com/auth/drive.readonly') return json({ error: 'invalid_grant' }, 400);
+      return json({ access_token: 'drive-token' });
+    }
+    if (url.host === 'www.googleapis.com') {
+      if ((init.headers as Record<string, string>).Authorization !== 'Bearer drive-token') return json({}, 401);
+      if (driveStatus !== 200) return json({}, driveStatus);
+      if (url.pathname.endsWith('/export')) return new Response('คำโพส Facebook: ห้ามเปิดประตู <script>\nYouTube: 00:00 ตอนที่ 1');
+      const q = url.searchParams.get('q')!;
+      // Like Drive: "contains" also returns other names; the real folder has a trailing space.
+      if (q.startsWith("name contains '1.การ์ตูนเรื่องสั้น AI'")) return json({ files: [
+        { id: root, name: '1.การ์ตูนเรื่องสั้น AI ', mimeType: 'application/vnd.google-apps.folder' },
+        { id: 'idbackup000000', name: '1.การ์ตูนเรื่องสั้น AI (สำรอง)', mimeType: 'application/vnd.google-apps.folder' }] });
+      const parent = q.match(/^'([^']+)' in parents/)![1];
+      return json({ files: drive.get(parent) || [] });
+    }
+    // Fake PostgREST
+    const table = url.pathname.replace('/rest/v1/', '');
+    const method = init.method || 'GET', body = init.body ? JSON.parse(String(init.body)) : null;
+    const prefer = (init.headers as Record<string, string>)?.Prefer || '';
+    const rows = db[table];
+    if (method === 'GET') {
+      let out = filter(rows, url.searchParams);
+      if (url.searchParams.get('order')?.endsWith('.desc')) out = [...out].reverse();
+      return json(out.slice(0, Number(url.searchParams.get('limit') || 1e9)));
+    }
+    if (method === 'POST') {
+      const list = Array.isArray(body) ? body : [body];
+      const added: Row[] = [];
+      for (const r of list) {
+        if (table === 'drive_imports' && rows.some(x => x.folder_id === r.folder_id)) continue;
+        if (table === 'drive_sync_runs') r.id = nextRun++;
+        rows.push({ ...r }); added.push(r);
+      }
+      return prefer.includes('return=representation') ? json(added, 201) : new Response(null, { status: 201 });
+    }
+    if (method === 'PATCH') { filter(rows, url.searchParams).forEach(r => Object.assign(r, body)); return new Response(null, { status: 204 }); }
+    if (method === 'DELETE') { const gone = new Set(filter(rows, url.searchParams)); db[table] = rows.filter(r => !gone.has(r)); return new Response(null, { status: 204 }); }
+    return json({}, 405);
+  }) as typeof globalThis.fetch;
+  return { db, fetch, calls, setDriveStatus: (s: number) => { driveStatus = s; } };
+}
+
+Deno.test('sync creates the four stories once, skips existing and incomplete folders', async () => {
+  const sa = await serviceAccount();
+  const w = world(sa.publicKey, {
+    '9.ไรเดอร์กะดึก': LAYOUTS['9.ไรเดอร์กะดึก'], '10.ศพที่ 13': LAYOUTS['10.ศพที่ 13'],
+    '11.ห้ามไขลานย้อนเวลา': LAYOUTS['11.ห้ามไขลานย้อนเวลา'], '12.ห้ามดับตะเกียงที่ท่าน้ำ': LAYOUTS['12.ห้ามดับตะเกียงที่ท่าน้ำ'] });
+  let now = Date.parse('2026-12-02T10:00:00Z');
+  const env: Record<string, string> = { SUPABASE_URL: 'https://db.test', SUPABASE_SERVICE_ROLE_KEY: 'service', GOOGLE_SERVICE_ACCOUNT_JSON: sa.json };
+  const handler = createHandler({ env: n => env[n], fetch: w.fetch, now: () => now });
+  const call = (headers: Record<string, string> = {}) => handler(new Request('https://fn.test', { method: 'POST', headers, body: JSON.stringify({ action: 'sync' }) }));
+
+  const first = await (await call()).json();
+  assertEquals(first.ok, true);
+  assertEquals(first.imported, 2);
+  assertEquals(first.results, [
+    { folder: '9.ไรเดอร์กะดึก', state: 'already_in_web' },
+    { folder: '10.ศพที่ 13', state: 'incomplete', missing: ['คลิปตอนที่ 1', 'คลิปตอนที่ 2', 'คลิปตอนที่ 3', 'คลิปรวมแนวนอน', 'ปกตอนที่ 1', 'ปกตอนที่ 2', 'ปกตอนที่ 3', 'ปก YouTube'] },
+    { folder: '11.ห้ามไขลานย้อนเวลา', state: 'imported' },
+    { folder: '12.ห้ามดับตะเกียงที่ท่าน้ำ', state: 'imported' },
+  ]);
+  const created = w.db.contents.filter(c => c.id !== 'old');
+  assertEquals(created.map(c => c.title).slice(4), ['🎦 ห้ามดับตะเกียงที่ท่าน้ำ ตอนที่ 1', '🎦 ห้ามดับตะเกียงที่ท่าน้ำ ตอนที่ 2', '🎦 ห้ามดับตะเกียงที่ท่าน้ำ ตอนที่ 3', '🎦 ห้ามดับตะเกียงที่ท่าน้ำ ตอนที่ 1-3 แนวนอน']);
+  for (const c of created) {
+    assertEquals([c.status, c.studio_id, c.assigned_to, c.post_date], ['ready', 'enil', '', null]);
+    assertMatch(c.content, /href="https:\/\/drive\.google\.com\//);
+  }
+  assert(created[0].content.includes('ห้ามไขลานย้อนเวลา_ตอนที่1.mp4') && created[0].content.includes('ปกแนวตั้ง_ห้ามไขลานย้อนเวลา_ตอนที่1.png'));
+  assert(created[3].content.includes('รวม3ตอนจบ_แนวนอน.mp4') && created[3].content.includes('ปก_ห้ามไขลานย้อนเวลา_YouTube.png'));
+  assert(created[0].content.includes('คำโพส Facebook: ห้ามเปิดประตู &lt;script&gt;'), 'caption doc text included and escaped');
+  assert(!created[4].content.includes('คำโพส'), 'no caption doc in folder 12');
+  assertEquals(new Set(created.map(c => c.id)).size, 8);
+  assertEquals(w.db.drive_imports.map(i => [i.series_title, i.status, (i.content_ids ?? []).length]),
+    [['ไรเดอร์กะดึก', 'already_in_web', 0], ['ห้ามไขลานย้อนเวลา', 'imported', 4], ['ห้ามดับตะเกียงที่ท่าน้ำ', 'imported', 4]]);
+  const run = w.db.drive_sync_runs[0];
+  assertEquals([run.ok, run.imported_count, run.error], [true, 2, null]);
+
+  // Within a minute: cooldown, nothing re-read.
+  const before = w.calls.length;
+  assertEquals((await (await call()).json()).skipped, true);
+  assertEquals(w.calls.filter(c => c.startsWith('www.googleapis')).length, w.calls.slice(0, before).filter(c => c.startsWith('www.googleapis')).length);
+
+  // A single long clip the team added by hand: remembered as already in the web, not "incomplete" forever.
+  w.db.contents.push({ id: 'manual', title: '🎥 ศพที่ 13', studio_id: 'enil' });
+  now += 3600000;
+  const third = await (await call()).json();
+  assertEquals(third.results, [{ folder: '10.ศพที่ 13', state: 'already_in_web' }]);
+  w.db.contents.pop();
+
+  // Next hour, even after the team renames the stories: nothing is created again.
+  w.db.contents.forEach(c => { c.title = 'ชื่อใหม่ ' + c.id; });
+  now += 3600000;
+  const again = await (await call()).json();
+  assertEquals(again.imported, 0);
+  assertEquals(w.db.contents.length, 9);
+  assertEquals(again.results, []);
+});
+
+Deno.test('browser calls must come from the website; errors are reported, not thrown', async () => {
+  const sa = await serviceAccount();
+  const w = world(sa.publicKey, { '12.ห้ามดับตะเกียงที่ท่าน้ำ': LAYOUTS['12.ห้ามดับตะเกียงที่ท่าน้ำ'] });
+  let now = Date.parse('2026-12-02T10:00:00Z');
+  const env: Record<string, string> = { SUPABASE_URL: 'https://db.test', SUPABASE_SERVICE_ROLE_KEY: 'service' };
+  const handler = createHandler({ env: n => env[n], fetch: w.fetch, now: () => now });
+  const post = (headers: Record<string, string> = {}, body = { action: 'sync' }) => handler(new Request('https://fn.test', { method: 'POST', headers, body: JSON.stringify(body) }));
+  assertEquals((await post({ origin: 'https://evil.test' })).status, 403);
+  assertEquals((await post({}, { action: 'x' } as any)).status, 400);
+  // No key configured yet.
+  let r = await (await post({ origin: 'https://otakubom001.github.io' })).json();
+  assertEquals(r.ok, false);
+  assertMatch(r.error, /GOOGLE_SERVICE_ACCOUNT_JSON/);
+  assertEquals(w.db.drive_sync_runs[0].error, r.error);
+  // Folder not shared / API disabled.
+  env.GOOGLE_SERVICE_ACCOUNT_JSON = sa.json;
+  w.setDriveStatus(403);
+  now += 120000;
+  r = await (await post()).json();
+  assertMatch(r.error, /แชร์แฟ้มให้ service account/);
+  assertEquals(w.db.contents.length, 1, 'nothing created on failure');
+  // Broken key file.
+  env.GOOGLE_SERVICE_ACCOUNT_JSON = '{not json';
+  now += 120000;
+  assertMatch((await (await post()).json()).error, /ไม่ใช่ไฟล์ JSON/);
+});

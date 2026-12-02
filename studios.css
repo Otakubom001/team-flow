@@ -226,3 +226,13 @@ html[data-studio="ladyploy"] .pin-confirm-label { color: var(--text-secondary); 
 html[data-studio="ladyploy"] :is(.pin-input, .pin-confirm-row) input { background: var(--bg); border-color: var(--border); color: var(--text); }
 html[data-studio="ladyploy"] :is(.pin-input, .pin-confirm-row) input:focus { border-color: var(--primary); }
 html[data-studio="ladyploy"] .pin-error { color: var(--danger); }
+
+/* Google Drive card (อีนิล dashboard) */
+.drive-headline { margin: 0 0 6px; font-weight: 600; color: var(--text); }
+.drive-headline[data-tone="new"] { color: var(--success); }
+.drive-headline[data-tone="error"] { color: var(--danger); }
+.drive-sub { margin: 8px 0 4px; font-size: 13px; color: var(--text-secondary); }
+.drive-list { margin: 0 0 8px; padding-left: 18px; font-size: 13px; color: var(--text); }
+.drive-list li { margin: 2px 0; overflow-wrap: anywhere; }
+.drive-note { margin: 8px 0; font-size: 13px; color: var(--text); }
+#dashboard-drive .btn-sm { margin-top: 6px; }

@@ -164,6 +164,25 @@ async function rejects(promise, pattern, label) {
   assert.strictEqual((await db.query("select to_regclass('public.idea_notes') r")).rows[0].r, null);
   assert.strictEqual(await allWork(), workBefore, 'idea rollback leaves stories and events untouched');
 
+  // 8. Google Drive import tables: read-only for the website, written only by the function.
+  const drive = fs.readFileSync(path.join(root, 'supabase/migrations/202612020001_drive_sync.sql'), 'utf8');
+  const driveRollback = fs.readFileSync(path.join(root, 'supabase/migrations/202612020001_drive_sync_rollback.sql'), 'utf8');
+  await db.exec(drive);
+  await db.exec(drive); // re-run safe
+  assert.strictEqual(await allWork(), workBefore, 'drive migration leaves stories and events untouched');
+  await asRole(db, 'service_role', "insert into drive_imports (folder_id,folder_name,series_title,status) values ('1AbC_def-123','12.เรื่อง','เรื่อง','imported')");
+  await asRole(db, 'service_role', "insert into drive_sync_runs (ok,imported_count,summary) values (true,1,'[{\"folder\":\"12.เรื่อง\",\"state\":\"imported\"}]')");
+  assert.strictEqual((await asRole(db, 'anon', 'select studio_id, content_ids from drive_imports')).rows[0].studio_id, 'enil');
+  assert.strictEqual((await asRole(db, 'anon', 'select count(*)::int n from drive_sync_runs')).rows[0].n, 1);
+  await rejects(asRole(db, 'anon', "insert into drive_imports (folder_id,folder_name,series_title,status) values ('2AbC_def-123','x','x','imported')"), /permission denied/, 'website cannot add imports');
+  await rejects(asRole(db, 'anon', "update drive_sync_runs set ok=false"), /permission denied/, 'website cannot edit runs');
+  await rejects(asRole(db, 'anon', 'delete from drive_imports'), /permission denied/, 'website cannot forget imports');
+  await rejects(asRole(db, 'service_role', "insert into drive_imports (folder_id,folder_name,series_title,status) values ('bad id!','x','x','imported')"), /check constraint/, 'folder id format');
+  await rejects(asRole(db, 'service_role', "insert into drive_imports (folder_id,folder_name,series_title,status) values ('3AbC_def-123','x','x','done')"), /check constraint/, 'known states only');
+  await db.exec(driveRollback);
+  assert.strictEqual((await db.query("select to_regclass('public.drive_imports') r")).rows[0].r, null);
+  assert.strictEqual(await allWork(), workBefore, 'drive rollback leaves stories and events untouched');
+
   // Rollback refuses while Ladyploy owns data, then restores the original shape.
   await asRole(db, 'anon', "insert into contents (id,title,studio_id) values ('lp2','x','ladyploy')");
   await rejects(db.exec(rollback), /Studio อื่น/, 'rollback guard');
@@ -179,5 +198,5 @@ async function rejects(promise, pattern, label) {
 
   console.log('PASS: existing data stays in อีนิล unchanged, Ladyploy starts empty, scoped create/edit/delete, ' +
     'studio lock, cross-studio event guard, legacy clients, read-only trend tables, trend sections migration + rollback, ' +
-    'idea board (per-studio notes, locks, link guard, unique headline, guarded rollback), re-run and guarded rollback');
+    'idea board (per-studio notes, locks, link guard, unique headline, guarded rollback), read-only Drive import tables + rollback, re-run and guarded rollback');
 })().catch(e => { console.error('FAIL:', e.message); process.exit(1); });

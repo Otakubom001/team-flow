@@ -16,6 +16,16 @@ verify_jwt = true
 verify_jwt = true
 entrypoint = "./functions/ai-trends/index.ts"
 
+# Google Drive -> อีนิล import. Called by the hourly schedule, the website and the
+# clip skill with the public anon key; reads Drive with a read-only service account.
+[functions.drive-sync]
+verify_jwt = true
+
+# Dashboard deployed name for the drive-sync handler; the website, schedule and skill call this name.
+[functions.swift-api]
+verify_jwt = true
+entrypoint = "./functions/drive-sync/index.ts"
+
 # Dashboard deployed name; reuse the same audited publishing handler.
 [functions.smooth-responder]
 verify_jwt = false

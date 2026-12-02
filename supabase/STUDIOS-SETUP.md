@@ -92,9 +92,48 @@ SQL Editor → New query → วาง `migrations/202611280001_idea_board.sql` 
 ถ้ามีโพสต์อิทอยู่ สคริปต์จะหยุดเองโดยไม่ลบอะไร (export ตาราง `idea_notes` ก่อน แล้วค่อยลบเอง)
 เนื้อเรื่องที่สร้างจากโพสต์อิทไปแล้วอยู่ในตาราง `contents` ไม่ถูกลบ
 
+## 3.3 เชื่อม Google Drive → อีนิล (เพิ่มงานเองเมื่อคลิปเสร็จ)
+
+ฟังก์ชัน `drive-sync` เช็คแฟ้ม **WORK 🎬 › 1.การ์ตูนเรื่องสั้น AI** ทุกชั่วโมง (และทันทีเมื่อสกิลทำคลิปส่งงานเสร็จ หรือกดปุ่มในแดชบอร์ดอีนิล)
+แฟ้มเรื่อง `<เลข>.<ชื่อเรื่อง>` ที่มีไฟล์ครบ 8 ไฟล์ (คลิปตอนที่ 1–3, คลิปรวมแนวนอน, ปกตอนที่ 1–3, ปก YouTube) จะกลายเป็นงาน 4 งานในอีนิล
+สถานะ "พร้อมโพสต์" ไม่ระบุผู้รับผิดชอบ พร้อมลิงก์ไฟล์ใน Drive
+- ไม่สร้างซ้ำ: เรื่องที่มีชื่ออยู่ในเว็บแล้วจะถูกจำไว้และข้าม (เช่นเรื่อง 8–11 ที่ทำมือไว้แล้ว)
+- อ่าน Drive อย่างเดียว ไม่แก้ ไม่ลบ ไม่ย้ายไฟล์ใน Drive และไม่แตะ Ladyploy
+
+**ขั้นที่ 1 สร้าง service account (ทำครั้งเดียว)** ที่ https://console.cloud.google.com (โปรเจกต์เดียวกับ YouTube key ได้)
+1. APIs & Services → Library → ค้น **Google Drive API** → Enable
+2. IAM & Admin → Service Accounts → Create service account (ชื่ออะไรก็ได้ เช่น `teamflow-drive`) ไม่ต้องให้ role ใดๆ → Done
+3. กดเข้า service account นั้น → Keys → Add key → Create new key → JSON → ไฟล์ .json จะดาวน์โหลดมา
+   **ไฟล์นี้คือรหัสลับ** ห้ามใส่ใน repo, หน้าเว็บ หรือส่งในแชท
+4. คัดลอกอีเมลของ service account (ลงท้าย `.iam.gserviceaccount.com`)
+
+**ขั้นที่ 2 แชร์แฟ้ม** ใน Google Drive คลิกขวาแฟ้ม `1.การ์ตูนเรื่องสั้น AI` → แชร์ → วางอีเมล service account → สิทธิ์ **ผู้มีสิทธิ์อ่าน (Viewer)** → ส่ง
+
+**ขั้นที่ 3 ใส่ secret** Supabase → Edge Functions → Secrets → Add
+- ชื่อ `GOOGLE_SERVICE_ACCOUNT_JSON` ค่า = เนื้อหาทั้งไฟล์ .json จากขั้นที่ 1
+- (ไม่บังคับ) ถ้ามีแฟ้มชื่อ `1.การ์ตูนเรื่องสั้น AI` มากกว่า 1 แฟ้ม ให้เพิ่ม `DRIVE_FOLDER_ID` = รหัสแฟ้มจาก URL (`drive.google.com/drive/folders/<รหัส>`)
+
+**ขั้นที่ 4 deploy ฟังก์ชัน** Edge Functions → Deploy a new function → ตั้งชื่อ **`drive-sync`**
+→ วางโค้ด `functions/drive-sync/index.ts` → Deploy (เปิด Verify JWT ไว้ตามค่าเริ่มต้น)
+ตอนติดตั้งจริง Dashboard ตั้งชื่อให้เป็น **`swift-api`** (เปลี่ยน URL ภายหลังไม่ได้) จึงใช้ชื่อนี้ใน `drive.js` (`DRIVE_FUNCTION`), ในไฟล์ SQL ขั้นที่ 5 และในสกิลทำคลิป
+ถ้า deploy ใหม่แล้วได้ชื่ออื่น ต้องแก้ทั้ง 3 ที่ให้ตรง
+อัปเดตโค้ดภายหลัง: เปิดฟังก์ชัน `swift-api` → Code → วางโค้ดใหม่ → Deploy
+
+**ขั้นที่ 5 รัน SQL** ตามลำดับ (SQL Editor → New query → วาง → Run)
+1. `migrations/202612020001_drive_sync.sql` → `Success. No rows returned`
+2. `migrations/202612020002_drive_sync_schedule.sql` → ได้ 1 แถว `enil-drive-sync`, `20 * * * *`, active = true
+
+**ตรวจผล** เปิดเว็บ → อีนิล → แดชบอร์ด → การ์ด Google Drive → กด "เช็ค Google Drive ตอนนี้"
+ครั้งแรกควรเพิ่ม "ห้ามดับตะเกียงที่ท่าน้ำ" (4 งาน) ส่วนเรื่อง 8–11 ขึ้นว่ามีในเว็บอยู่แล้ว
+ถ้าขึ้นข้อความผิดพลาด การ์ดจะบอกสาเหตุ (เช่น ยังไม่ได้แชร์แฟ้ม หรือยังไม่ได้เปิด Drive API)
+ดูประวัติ: `select * from drive_sync_runs order by started_at desc limit 10;`
+
+ย้อนกลับ: `select cron.unschedule('enil-drive-sync');` แล้ววาง `migrations/202612020001_drive_sync_rollback.sql` → Run
+งานที่ระบบเพิ่มไปแล้วยังอยู่ในอีนิลตามปกติ ลบ secret และฟังก์ชันได้ที่ Edge Functions และยกเลิกแชร์แฟ้มใน Drive
+
 ## 4. Deploy หน้าเว็บ
 
-อัปโหลด/commit ไฟล์ `index.html`, `theme-init.js`, `studios.css`, `trends.js` ขึ้น GitHub Pages
+อัปโหลด/commit ไฟล์ `index.html`, `theme-init.js`, `studios.css`, `trends.js`, `ideas.js`, `ideas.css`, `drive.js` ขึ้น GitHub Pages
 
 ## เรื่องสิทธิ์การเข้าถึง (สำคัญ)
 
@@ -110,6 +149,8 @@ SQL Editor → New query → วาง `migrations/202611280001_idea_board.sql` 
 แล้วเขียน RLS ตามสมาชิกของแต่ละ Studio
 
 ตาราง `ai_trend_*` อ่านได้อย่างเดียวจากหน้าเว็บ เขียนได้เฉพาะฟังก์ชัน `ai-trends`
+ตาราง `drive_imports` / `drive_sync_runs` ก็อ่านได้อย่างเดียว เขียนได้เฉพาะฟังก์ชัน `drive-sync`
+คีย์ Google อยู่ใน Supabase secret เท่านั้น ใครมี anon key แค่สั่ง "เช็คตอนนี้" ได้ (เว้นกัน 1 นาที) อ่านไฟล์ใน Drive ไม่ได้
 
 ## ย้อนกลับ
 
@@ -127,6 +168,7 @@ node tests/trends-page.cjs
 node tests/ideas-board.cjs
 node tests/calendar-status.cjs
 deno test tests/ai-trends.test.ts
+deno test tests/drive-sync.test.ts   # จัดไฟล์ในแฟ้มเรื่องตามชื่อไฟล์จริง + จำลอง Google/ฐานข้อมูล
 node tests/fake-supabase.cjs 8090     # เปิดเว็บกับฐานข้อมูลจำลองที่ http://localhost:8090 (PIN ทดสอบ 1234)
 ```
 

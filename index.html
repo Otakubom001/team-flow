@@ -242,6 +242,19 @@ body {
 .kanban-column.drag-over .column-body { background: rgba(108,92,231,0.08); border-radius: var(--radius-sm); min-height: 80px; }
 .kanban-card:hover { border-color: var(--primary); box-shadow: 0 4px 12px rgba(108,92,231,0.12); transform: translateY(-2px); }
 .kanban-card .kc-title { font-size: 14px; font-weight: 600; margin-bottom: 8px; }
+/* New work: amber frame, a light sweep every few seconds and a glowing "ใหม่" badge. */
+html .kanban-card.kc-new { --new-a: #FFC233; --new-b: #FF7A1A; border: 2px solid var(--new-a); overflow: hidden;
+    box-shadow: 0 0 0 1px rgba(255,170,40,0.25), 0 4px 18px rgba(255,140,30,0.28); }
+html .kanban-card.kc-new::before { content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: 6px; background: linear-gradient(180deg, var(--new-a), var(--new-b)); }
+html .kanban-card.kc-new::after { content: ""; position: absolute; top: -20%; bottom: -20%; left: 0; width: 45%; pointer-events: none;
+    background: linear-gradient(105deg, transparent 0%, rgba(255,226,150,0) 20%, rgba(255,236,180,0.55) 50%, rgba(255,226,150,0) 80%, transparent 100%);
+    transform: translateX(-130%) skewX(-12deg); animation: kc-new-sweep 3.2s ease-in-out infinite; }
+@keyframes kc-new-sweep { 0% { transform: translateX(-130%) skewX(-12deg); } 45%, 100% { transform: translateX(330%) skewX(-12deg); } }
+.kanban-card .kc-new-badge { display: inline-block; margin-bottom: 6px; padding: 2px 10px; border-radius: 999px;
+    background: linear-gradient(90deg, #FFC233, #FF7A1A); color: #2B1600; font-size: 11px; font-weight: 800; letter-spacing: .3px;
+    animation: kc-new-glow 1.6s ease-in-out infinite alternate; }
+@keyframes kc-new-glow { from { box-shadow: 0 0 0 0 rgba(255,160,40,0.0); } to { box-shadow: 0 0 10px 2px rgba(255,160,40,0.65); } }
+@media (prefers-reduced-motion: reduce) { html .kanban-card.kc-new::after, .kanban-card .kc-new-badge { animation: none; } html .kanban-card.kc-new::after { display: none; } }
 .kanban-card .kc-meta { display: flex; align-items: center; justify-content: space-between; font-size: 12px; color: var(--text-secondary); }
 .kanban-card .kc-avatar { width: 24px; height: 24px; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-size: 11px; font-weight: 700; color: #fff; }
 .kanban-card .kc-actions { display: flex; gap: 6px; margin-top: 10px; }
@@ -427,7 +440,7 @@ body {
     }
     </style>
     <link rel="stylesheet" href="midnight.css?v=1">
-    <link rel="stylesheet" href="studios.css?v=2">
+    <link rel="stylesheet" href="studios.css?v=3">
     <link rel="stylesheet" href="ideas.css?v=1">
     <script src="theme-init.js?v=2"></script>
 </head>
@@ -588,6 +601,10 @@ body {
                 <div class="card">
                     <h3><i class="fas fa-thumbtack"></i> แผนเดือนนี้</h3>
                     <div id="dashboard-ideas"></div>
+                </div>
+                <div class="card" data-studio-only="enil">
+                    <h3><i class="fab fa-google-drive"></i> Google Drive</h3>
+                    <div id="dashboard-drive"></div>
                 </div>
                 <div class="card">
                     <h3><i class="fas fa-calendar-day"></i> โพสต์ที่จะถึง</h3>
@@ -1487,6 +1504,7 @@ async function switchStudio(id) {
     byId('content-search').value = ''; byId('content-filter-member').value = 'all'; byId('content-filter-status').value = 'all';
     if (window.TrendsPage) TrendsPage.reset();
     if (window.IdeasPage) IdeasPage.reset();
+    if (window.DriveSync) DriveSync.reset();
     applyStudioChrome();
     // Show the (now empty) page right away so the previous studio's cards never linger,
     // and leave pages this studio doesn't have (e.g. อีนิล's publishing page).
@@ -1581,6 +1599,7 @@ function renderDashboard() {
     showDashboardQueue(dashboardView,dashboardPage);
     // Only once data has loaded: before login there is no PIN yet and nothing to query.
     if (dataReady && window.IdeasPage) IdeasPage.renderDashboard();
+    if (dataReady && window.DriveSync) DriveSync.renderDashboard();
     var today = localDay();
     var upcoming = data.contents
         .filter(function(c) { return c.postDate >= today && isCalendarScheduled(c); })
@@ -1776,7 +1795,9 @@ function renderKanban() {
                     var vlabel = c.voiced ? 'พากย์แล้ว' : 'ยังไม่พากย์';
                     kanbanBadge = '<div style="margin-top:8px"><span class="voice-badge ' + vclass + '" onclick="toggleVoice(\'' + c.id + '\',event)"><i class="fas ' + vicon + '"></i> ' + vlabel + '</span></div>';
                 }
-                return '<div class="kanban-card" draggable="true" data-id="' + c.id + '" ondblclick="openContentForEdit(\'' + c.id + '\')">' +
+                var fresh = c.status !== 'posted' && isNewWork(c);
+                return '<div class="kanban-card' + (fresh ? ' kc-new' : '') + '" draggable="true" data-id="' + c.id + '" ondblclick="openContentForEdit(\'' + c.id + '\')">' +
+                    (fresh ? '<span class="kc-new-badge">ใหม่</span>' : '') +
                     '<div class="kc-title">' + esc(c.title) + '</div>' +
                     '<div class="kc-meta">' + (studio().members.length ? '<div class="kc-avatar" style="background:' + color + '">' + esc(initial) + '</div>' : '') +
                     '<span>' + (c.postDate ? formatDateShort(c.postDate) : '') + '</span></div>' +
@@ -2293,10 +2314,22 @@ function rankBetween(left='',right='') {
         if(high>low) right='';
     }
 }
+// Work added in the last few days is "new": it sits at the top of its column, newest first, with a highlight.
+const NEW_WORK_DAYS = 3;
+function isNewWork(c, now = Date.now()) {
+    const t = Date.parse(c.createdAt);
+    return Number.isFinite(t) && now - t < NEW_WORK_DAYS * 86400000;
+}
 function queue(status,exclude) {
     const items=loadData().contents.filter(c=>c.status===status && c.id!==exclude);
     if(status==='posted') return items.filter(c=>c.postedAt>Date.now()-86400000).sort((a,b)=>b.postedAt-a.postedAt||a.id.localeCompare(b.id));
-    return items.sort((a,b)=>a.rank<b.rank?-1:a.rank>b.rank?1:a.id.localeCompare(b.id));
+    const now=Date.now();
+    return items.sort((a,b)=>{
+        const na=isNewWork(a,now), nb=isNewWork(b,now);
+        if(na!==nb) return na?-1:1;
+        if(na) return Date.parse(b.createdAt)-Date.parse(a.createdAt) || a.id.localeCompare(b.id);
+        return a.rank<b.rank?-1:a.rank>b.rank?1:a.id.localeCompare(b.id);
+    });
 }
 function setQueuePosition(c,status,before) {
     const rows=queue(status,c.id);
@@ -2451,6 +2484,7 @@ initCalendar();
     </script>
     <script src="ideas.js?v=2"></script>
     <script src="trends.js?v=6"></script>
+    <script src="drive.js?v=1"></script>
     <script src="publish-rules.js?v=2"></script>
     <script src="publisher-storage.js?v=1"></script>
     <script src="buffer-client.js?v=4"></script>

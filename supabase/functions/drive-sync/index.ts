@@ -1,0 +1,270 @@
+// drive-sync: เช็คแฟ้ม Google Drive "WORK 🎬 > 1.การ์ตูนเรื่องสั้น AI" แล้วเพิ่มงานเข้าอีนิล
+// - แฟ้มเรื่องชื่อ "<เลข>.<ชื่อเรื่อง>" (ไม่นับ "0.ลงแล้ว") ที่มีไฟล์ครบ 8 ไฟล์:
+//   คลิปแนวตั้งตอนที่ 1–3, คลิปรวมแนวนอน, ปกแนวตั้งตอนที่ 1–3, ปก YouTube
+//   (อยู่ในแฟ้มเรื่องเลย หรือในแฟ้มย่อยชั้นเดียว เช่น Render / ปก ก็ได้)
+// - สร้างงาน "🎦 <ชื่อเรื่อง> ตอนที่ 1..3" และ "🎦 <ชื่อเรื่อง> ตอนที่ 1-3 แนวนอน" สถานะพร้อมโพสต์
+//   พร้อมลิงก์ไฟล์ใน Drive และข้อความจากเอกสารคำโพสต์/แชปเตอร์ในแฟ้ม (ถ้ามี)
+// - ไม่สร้างซ้ำ: จำแฟ้มที่จัดการแล้วใน drive_imports และข้ามเรื่องที่มีงานชื่อนี้ในอีนิลอยู่แล้ว
+// - อ่าน Drive ด้วย service account แบบอ่านอย่างเดียว (secret GOOGLE_SERVICE_ACCOUNT_JSON)
+//   เห็นเฉพาะแฟ้มที่แชร์ให้บัญชีนั้น ไม่แก้ ไม่ลบ ไม่ย้ายไฟล์ใน Drive
+// - ตัวตั้งเวลาเรียกทุกชั่วโมง (migrations/202612020002_drive_sync_schedule.sql)
+//   สกิลทำคลิปและปุ่มในหน้าเว็บเรียกได้ทันที เว้นกัน 1 นาที
+type Deps = { env: (name: string) => string | undefined; fetch: typeof fetch; now?: () => number };
+export type DriveFile = { id: string; name: string; mimeType: string; webViewLink?: string; size?: string; folder?: string };
+export type Parts = {
+  episodes: Record<number, DriveFile>; horizontal?: DriveFile;
+  covers: Record<number, DriveFile>; youtubeCover?: DriveFile; notes: DriveFile[];
+};
+
+const STUDIO = 'enil';
+export const ROOT_FOLDER_NAME = '1.การ์ตูนเรื่องสั้น AI';
+export const COOLDOWN_MS = 60000;
+const RUN_RETENTION_DAYS = 30;
+const FOLDER = 'application/vnd.google-apps.folder';
+const GDOC = 'application/vnd.google-apps.document';
+const DRIVE = 'https://www.googleapis.com/drive/v3/files';
+
+// "12.ห้ามดับตะเกียงที่ท่าน้ำ" -> { number: 12, title: 'ห้ามดับตะเกียงที่ท่าน้ำ' }; "0.ลงแล้ว" is not a story.
+export function parseStoryFolder(name: string): { number: number; title: string } | null {
+  const m = name.normalize('NFC').match(/^\s*(\d{1,4})\s*\.\s*(.+?)\s*$/);
+  if (!m || Number(m[1]) === 0) return null;
+  return { number: Number(m[1]), title: m[2].slice(0, 200) };
+}
+
+const isVideo = (f: DriveFile) => f.mimeType.startsWith('video/') || /\.(mp4|mov|m4v|webm)$/i.test(f.name);
+const isImage = (f: DriveFile) => f.mimeType.startsWith('image/') || /\.(png|jpe?g|webp)$/i.test(f.name);
+// Compilations seen in the folders: "_รวม3ตอนจบ_แนวนอน", "รวมตอนที่ 1-3", "ตอนที่1-3", "ตอนที่1-3 Youtube".
+const WIDE = /แนวนอน|รวม|youtube|[1-3]\s*-\s*[1-3]/i;
+function episodeOf(name: string): number | null {
+  const m = name.match(/(?:ตอนที่|ตอน|ep)\s*0?([1-3])(?![\d-])/i);
+  return m ? Number(m[1]) : null;
+}
+
+// Sort so files in the story folder beat sub-folders, and "original" (raw renders) comes last.
+const rank = (f: DriveFile) => (!f.folder ? 0 : /original/i.test(f.folder) ? 2 : 1);
+export function classifyFiles(files: DriveFile[]): Parts {
+  const parts: Parts = { episodes: {}, covers: {}, notes: [] };
+  for (const f of [...files].sort((a, b) => rank(a) - rank(b) || a.name.localeCompare(b.name))) {
+    const name = f.name.normalize('NFC');
+    if (isVideo(f)) {
+      if (WIDE.test(name)) { parts.horizontal ??= f; continue; }
+      const ep = episodeOf(name);
+      if (ep && !parts.episodes[ep]) parts.episodes[ep] = f;
+    } else if (isImage(f)) {
+      if (/youtube|แนวนอน/i.test(name)) { parts.youtubeCover ??= f; continue; }
+      const ep = episodeOf(name);
+      if (ep && !parts.covers[ep]) parts.covers[ep] = f;
+    } else if ((f.mimeType === GDOC || f.mimeType === 'text/plain') && /คำโพส|แชปเตอร์|chapter|caption/i.test(name)) {
+      if (parts.notes.length < 2) parts.notes.push(f);
+    }
+  }
+  return parts;
+}
+export function missingParts(p: Parts): string[] {
+  const missing: string[] = [];
+  for (const n of [1, 2, 3]) if (!p.episodes[n]) missing.push('คลิปตอนที่ ' + n);
+  if (!p.horizontal) missing.push('คลิปรวมแนวนอน');
+  for (const n of [1, 2, 3]) if (!p.covers[n]) missing.push('ปกตอนที่ ' + n);
+  if (!p.youtubeCover) missing.push('ปก YouTube');
+  return missing;
+}
+
+// Compare titles ignoring emoji, spaces and punctuation: "🎦AI  ไรเดอร์กะดึก ตอนที่ 1" contains "ไรเดอร์กะดึก".
+export function normalizeTitle(s: string): string {
+  return s.normalize('NFC').toLowerCase().replace(/[^\p{L}\p{N}\p{M}]/gu, '');
+}
+export function alreadyInWeb(series: string, titles: string[]): boolean {
+  const key = normalizeTitle(series);
+  return key.length > 0 && titles.some(t => normalizeTitle(t).includes(key));
+}
+
+function escapeHtml(s: string): string {
+  return s.replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]!));
+}
+function driveLink(f: DriveFile): string {
+  const url = f.mimeType === FOLDER ? 'https://drive.google.com/drive/folders/' + f.id : 'https://drive.google.com/file/d/' + f.id + '/view';
+  // Prefer the link Drive returns, but only if it is plain https on a Google host.
+  try {
+    const given = new URL(f.webViewLink || '');
+    if (given.protocol === 'https:' && /(^|\.)google\.com$/.test(given.hostname)) return given.href;
+  } catch { /* fall back */ }
+  return url;
+}
+function fileLine(label: string, f: DriveFile): string {
+  return '<p>' + label + ': <a href="' + escapeHtml(driveLink(f)) + '" target="_blank" rel="noopener noreferrer">' + escapeHtml(f.name) + '</a></p>';
+}
+function textBlock(text: string): string {
+  return text.split(/\r?\n/).map(l => l.trim()).filter(Boolean).slice(0, 80).map(l => '<p>' + escapeHtml(l.slice(0, 500)) + '</p>').join('');
+}
+export function newId(now: number): string {
+  return now.toString(36) + crypto.getRandomValues(new Uint32Array(1))[0].toString(36).slice(0, 5).padStart(5, '0');
+}
+// The four stories the team usually creates by hand for a 3-episode series.
+export function buildStories(folder: DriveFile, title: string, p: Parts, notes: string, now: number) {
+  const head = '<p>เพิ่มอัตโนมัติจาก Google Drive · แฟ้ม <a href="' + escapeHtml(driveLink(folder)) + '" target="_blank" rel="noopener noreferrer">' + escapeHtml(folder.name) + '</a></p>';
+  const extra = notes ? '<p><strong>จากเอกสารในแฟ้ม</strong></p>' + textBlock(notes) : '';
+  const rows = [1, 2, 3].map(n => ({ title: '🎦 ' + title + ' ตอนที่ ' + n, body: head + fileLine('คลิป', p.episodes[n]) + fileLine('ปก', p.covers[n]) + extra }));
+  rows.push({ title: '🎦 ' + title + ' ตอนที่ 1-3 แนวนอน', body: head + fileLine('คลิปรวม', p.horizontal!) + fileLine('ปก YouTube', p.youtubeCover!) + extra });
+  return rows.map((r, i) => {
+    const at = new Date(now + i).toISOString(); // keeps ตอนที่ 1–3 then แนวนอน in order
+    return { id: newId(now + i), title: r.title.slice(0, 300), content: r.body, assigned_to: '', status: 'ready', post_date: null,
+      created_at: at, updated_at: at, voiced: true, studio_id: STUDIO };
+  });
+}
+
+// ---- Google auth: service-account JWT (RS256) exchanged for a read-only token ----
+const b64url = (bytes: Uint8Array) => btoa(String.fromCharCode(...bytes)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+const textB64 = (s: string) => b64url(new TextEncoder().encode(s));
+async function googleToken(deps: Deps, raw: string, now: number): Promise<string> {
+  let sa: { client_email?: string; private_key?: string; token_uri?: string };
+  try { sa = JSON.parse(raw); } catch { throw new Error('GOOGLE_SERVICE_ACCOUNT_JSON ไม่ใช่ไฟล์ JSON ของ service account'); }
+  if (!sa.client_email || !sa.private_key) throw new Error('GOOGLE_SERVICE_ACCOUNT_JSON ไม่มี client_email หรือ private_key');
+  const tokenUri = sa.token_uri && /^https:\/\/oauth2\.googleapis\.com\//.test(sa.token_uri) ? sa.token_uri : 'https://oauth2.googleapis.com/token';
+  const iat = Math.floor(now / 1000);
+  const unsigned = textB64(JSON.stringify({ alg: 'RS256', typ: 'JWT' })) + '.' + textB64(JSON.stringify({
+    iss: sa.client_email, scope: 'https://www.googleapis.com/auth/drive.readonly', aud: tokenUri, iat, exp: iat + 3000 }));
+  const der = Uint8Array.from(atob(sa.private_key.replace(/-----[^-]+-----|\s/g, '')), c => c.charCodeAt(0));
+  const key = await crypto.subtle.importKey('pkcs8', der, { name: 'RSASSA-PKCS1-v1_5', hash: 'SHA-256' }, false, ['sign']);
+  const signature = new Uint8Array(await crypto.subtle.sign('RSASSA-PKCS1-v1_5', key, new TextEncoder().encode(unsigned)));
+  const r = await deps.fetch(tokenUri, { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+    body: new URLSearchParams({ grant_type: 'urn:ietf:params:oauth:grant-type:jwt-bearer', assertion: unsigned + '.' + b64url(signature) }),
+    signal: AbortSignal.timeout(15000) });
+  if (!r.ok) throw new Error('เข้าสู่ระบบ Google ไม่สำเร็จ (HTTP ' + r.status + ') ตรวจ service account key');
+  const token = (await r.json())?.access_token;
+  if (typeof token !== 'string') throw new Error('Google ไม่ส่ง token กลับมา');
+  return token;
+}
+
+export function createHandler(deps: Deps) {
+  return async (request: Request): Promise<Response> => {
+    const origin = deps.env('DRIVE_ORIGIN') || 'https://otakubom001.github.io';
+    const headers = { 'Content-Type': 'application/json', 'Cache-Control': 'no-store', 'Access-Control-Allow-Origin': origin,
+      'Access-Control-Allow-Headers': 'authorization, apikey, content-type, x-client-info', 'Access-Control-Allow-Methods': 'POST, OPTIONS', 'Vary': 'Origin' };
+    const reply = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers });
+    // Browsers must come from the website; the scheduler and the clip skill send no Origin.
+    if (request.headers.get('origin') && request.headers.get('origin') !== origin) return reply({ code: 'ORIGIN_DENIED' }, 403);
+    if (request.method === 'OPTIONS') return new Response(null, { status: 204, headers });
+    if (request.method !== 'POST') return reply({ code: 'METHOD_NOT_ALLOWED' }, 405);
+    const base = deps.env('SUPABASE_URL') || '', admin = deps.env('SUPABASE_SERVICE_ROLE_KEY') || '';
+    if (!base || !admin) return reply({ code: 'SERVER_CONFIG_MISSING' }, 503);
+    let input: any;
+    try { input = await request.json(); } catch { return reply({ code: 'INVALID_REQUEST' }, 400); }
+    if (input?.action !== 'sync') return reply({ code: 'INVALID_REQUEST' }, 400);
+    const now = deps.now ? deps.now() : Date.now();
+
+    async function api(path: string, method = 'GET', body?: unknown, extra: Record<string, string> = {}) {
+      return await deps.fetch(base + '/rest/v1/' + path, { method, headers: { apikey: admin, Authorization: `Bearer ${admin}`, 'Content-Type': 'application/json', ...extra },
+        ...(body !== undefined ? { body: JSON.stringify(body) } : {}), signal: AbortSignal.timeout(20000) });
+    }
+    async function rows(path: string) { const r = await api(path); if (!r.ok) throw new Error('อ่านฐานข้อมูลไม่สำเร็จ'); return await r.json(); }
+
+    let runId: number | null = null;
+    try {
+      const last = await rows('drive_sync_runs?select=started_at,finished_at,ok,imported_count,summary,error&order=started_at.desc&limit=1');
+      if (last[0] && now - Date.parse(last[0].started_at) < COOLDOWN_MS) return reply({ ok: true, skipped: true, last: last[0] });
+      const started = await api('drive_sync_runs', 'POST', { started_at: new Date(now).toISOString() }, { Prefer: 'return=representation' });
+      if (!started.ok) throw new Error('บันทึกรอบการเช็คไม่สำเร็จ');
+      runId = (await started.json())[0]?.id ?? null;
+    } catch {
+      return reply({ code: 'SERVICE_UNAVAILABLE' }, 503);
+    }
+
+    const summary: { folder: string; state: string; missing?: string[] }[] = [];
+    let imported = 0, error: string | null = null;
+    try {
+      const sa = deps.env('GOOGLE_SERVICE_ACCOUNT_JSON');
+      if (!sa) throw new Error('ยังไม่ได้ตั้งค่า GOOGLE_SERVICE_ACCOUNT_JSON ใน Supabase');
+      const token = await googleToken(deps, sa, now);
+      async function drive(url: string): Promise<Response> {
+        const r = await deps.fetch(url, { headers: { Authorization: 'Bearer ' + token }, signal: AbortSignal.timeout(20000) });
+        if (r.status === 403) throw new Error('Google Drive ไม่อนุญาต: เปิด Google Drive API ในโปรเจกต์ และแชร์แฟ้มให้ service account แล้วหรือยัง');
+        if (!r.ok) throw new Error('Google Drive ตอบกลับ HTTP ' + r.status);
+        return r;
+      }
+      async function list(q: string): Promise<DriveFile[]> {
+        const out: DriveFile[] = [];
+        let pageToken = '';
+        do {
+          const url = new URL(DRIVE);
+          url.searchParams.set('q', q);
+          url.searchParams.set('fields', 'nextPageToken,files(id,name,mimeType,webViewLink,size)');
+          url.searchParams.set('pageSize', '1000');
+          url.searchParams.set('supportsAllDrives', 'true');
+          url.searchParams.set('includeItemsFromAllDrives', 'true');
+          if (pageToken) url.searchParams.set('pageToken', pageToken);
+          const page = await (await drive(url.href)).json();
+          out.push(...(page.files || []).filter((f: any) => typeof f?.id === 'string' && typeof f?.name === 'string'));
+          pageToken = page.nextPageToken || '';
+        } while (pageToken && out.length < 5000);
+        return out;
+      }
+      const children = (id: string) => list(`'${id}' in parents and trashed = false`);
+      async function noteText(f: DriveFile): Promise<string> {
+        const url = f.mimeType === GDOC ? `${DRIVE}/${f.id}/export?mimeType=text/plain` : `${DRIVE}/${f.id}?alt=media`;
+        if (f.mimeType !== GDOC && Number(f.size || 0) > 200000) return '';
+        return (await (await drive(url)).text()).slice(0, 6000);
+      }
+
+      let rootId = deps.env('DRIVE_FOLDER_ID') || '';
+      if (rootId && !/^[A-Za-z0-9_-]{10,200}$/.test(rootId)) throw new Error('DRIVE_FOLDER_ID ไม่ถูกรูปแบบ');
+      if (!rootId) {
+        // The real folder is named "1.การ์ตูนเรื่องสั้น AI " (trailing space), so match ignoring outer spaces.
+        const found = (await list(`name contains '${ROOT_FOLDER_NAME}' and mimeType = '${FOLDER}' and trashed = false`))
+          .filter(f => f.name.normalize('NFC').trim() === ROOT_FOLDER_NAME);
+        if (!found.length) throw new Error('ไม่เห็นแฟ้ม "' + ROOT_FOLDER_NAME + '" ต้องแชร์แฟ้มนี้ให้ service account ก่อน');
+        if (found.length > 1) throw new Error('เจอแฟ้มชื่อ "' + ROOT_FOLDER_NAME + '" มากกว่า 1 แฟ้ม ให้ตั้ง secret DRIVE_FOLDER_ID');
+        rootId = found[0].id;
+      }
+      const done = new Set<string>((await rows('drive_imports?select=folder_id&limit=10000')).map((r: any) => r.folder_id));
+      const titles: string[] = (await rows(`contents?studio_id=eq.${STUDIO}&select=title&limit=10000`)).map((r: any) => String(r.title || ''));
+      const folders = (await children(rootId)).filter(f => f.mimeType === FOLDER && parseStoryFolder(f.name) && /^[A-Za-z0-9_-]{10,200}$/.test(f.id))
+        .sort((a, b) => parseStoryFolder(a.name)!.number - parseStoryFolder(b.name)!.number);
+
+      for (const folder of folders) {
+        if (done.has(folder.id)) continue;
+        const story = parseStoryFolder(folder.name)!;
+        const record = { folder_id: folder.id, studio_id: STUDIO, folder_name: folder.name.slice(0, 300), series_title: story.title };
+        // Stories the team already added by hand (in any format) are remembered and never listed again.
+        if (alreadyInWeb(story.title, titles)) {
+          await api('drive_imports?on_conflict=folder_id', 'POST', { ...record, status: 'already_in_web' }, { Prefer: 'resolution=ignore-duplicates,return=minimal' });
+          summary.push({ folder: folder.name, state: 'already_in_web' });
+          continue;
+        }
+        const top = await children(folder.id);
+        const files: DriveFile[] = top.filter(f => f.mimeType !== FOLDER);
+        for (const sub of top.filter(f => f.mimeType === FOLDER).slice(0, 10)) {
+          files.push(...(await children(sub.id)).filter(f => f.mimeType !== FOLDER).map(f => ({ ...f, folder: sub.name })));
+        }
+        const parts = classifyFiles(files);
+        const missing = missingParts(parts);
+        if (missing.length) { summary.push({ folder: folder.name, state: 'incomplete', missing }); continue; }
+        // Claim the folder first so a scheduled run and a skill run can't both create it.
+        const claim = await api('drive_imports?on_conflict=folder_id', 'POST', { ...record, status: 'importing' }, { Prefer: 'resolution=ignore-duplicates,return=representation' });
+        if (!claim.ok) throw new Error('บันทึกแฟ้มที่กำลังเพิ่มไม่สำเร็จ');
+        if (!(await claim.json()).length) continue;
+        try {
+          const notes = (await Promise.all(parts.notes.map(noteText))).filter(Boolean).join('\n');
+          const stories = buildStories(folder, story.title, parts, notes, now + imported * 10);
+          const created = await api('contents', 'POST', stories, { Prefer: 'return=representation' });
+          if (!created.ok) throw new Error('สร้างงานไม่สำเร็จ');
+          const ids = (await created.json()).map((r: any) => r.id);
+          await api(`drive_imports?folder_id=eq.${encodeURIComponent(folder.id)}`, 'PATCH', { status: 'imported', content_ids: ids, updated_at: new Date().toISOString() }, { Prefer: 'return=minimal' });
+          titles.push(...stories.map(s => s.title));
+          imported++;
+          summary.push({ folder: folder.name, state: 'imported' });
+        } catch (e) {
+          // Release the claim so the next run tries again.
+          await api(`drive_imports?folder_id=eq.${encodeURIComponent(folder.id)}&status=eq.importing`, 'DELETE');
+          throw e;
+        }
+      }
+    } catch (e) {
+      error = e instanceof Error && e.name !== 'TimeoutError' ? e.message : 'Google Drive ไม่ตอบกลับภายในเวลา';
+    }
+    await api(`drive_sync_runs?id=eq.${runId}`, 'PATCH', { finished_at: new Date().toISOString(), ok: !error, imported_count: imported,
+      summary: summary.slice(0, 100), error: error ? error.slice(0, 300) : null }, { Prefer: 'return=minimal' }).catch(() => null);
+    await api(`drive_sync_runs?started_at=lt.${new Date(now - RUN_RETENTION_DAYS * 86400000).toISOString()}`, 'DELETE').catch(() => null);
+    return reply(error ? { ok: false, error, imported, results: summary } : { ok: true, imported, results: summary });
+  };
+}
+if (import.meta.main) Deno.serve(createHandler({ env: name => Deno.env.get(name), fetch }));
