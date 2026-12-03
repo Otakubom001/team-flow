@@ -701,7 +701,7 @@ html .kanban-card.kc-new::after { content: ""; position: absolute; top: -20%; bo
                 <div class="kanban-column" data-status="posted">
                     <div class="column-header" style="--col-color:#A29BFE">
                         <span class="col-dot"></span>
-                        <h3>โพสต์แล้ว<small>24 ชั่วโมงล่าสุด</small></h3>
+                        <h3>โพสต์แล้ว<small>อยู่ถึงวันโพสต์ แล้วย้ายเข้าคลัง</small></h3>
                         <span class="col-count" id="count-posted">0</span>
                     </div>
                     <div class="column-body" id="col-posted"></div><button class="btn btn-sm archive-link" onclick="openArchive()">เปิดคลังโพสต์แล้ว →</button>
@@ -2321,16 +2321,44 @@ function isNewWork(c, now = Date.now()) {
     const t = Date.parse(c.createdAt);
     return Number.isFinite(t) && now - t < NEW_WORK_DAYS * 86400000;
 }
+// A posted story stays in the board's "โพสต์แล้ว" column until its post date has passed
+// (it leaves the day after), and always for at least 24 hours after it was marked posted.
+function onPostedBoard(c, now = Date.now()) {
+    if (c.postedAt > now - 86400000) return true;
+    return !!c.postDate && localDay(new Date(now)) <= c.postDate;
+}
+// Episodes of one series stay together in a column, in order: ตอนที่ 1, 2, 3, then the
+// combined/horizontal clip. "🎦AI ไรเดอร์กะดึก ตอนที่ 2" -> { series: 'ไรเดอร์กะดึก', order: 2 }.
+const EPISODE_RE = /(?:ตอนที่|ตอน|ep\.?|episode)\s*(\d{1,3})(?:\s*-\s*(\d{1,3}))?/i;
+function episodeInfo(title) {
+    const t = String(title || '').normalize('NFC');
+    const m = t.match(EPISODE_RE);
+    if (!m) return null;
+    const series = t.slice(0, m.index).toLocaleLowerCase().replace(/\bai\b/g, '').replace(/[^\p{L}\p{N}\p{M}]/gu, '');
+    if (!series) return null;
+    const combined = !!m[2] || /แนวนอน|รวม/.test(t.slice(m.index));
+    return { series, order: combined ? 1000 + Number(m[1]) : Number(m[1]) };
+}
+function groupEpisodes(list) {
+    const groups = new Map(), out = [];
+    list.forEach((c, i) => {
+        const ep = episodeInfo(c.title), key = ep ? 's:' + ep.series : 'id:' + c.id;
+        if (!groups.has(key)) { groups.set(key, []); out.push(groups.get(key)); }
+        groups.get(key).push({ c, i, order: ep ? ep.order : 0 });
+    });
+    return out.flatMap(g => g.sort((a, b) => a.order - b.order || a.i - b.i).map(x => x.c));
+}
 function queue(status,exclude) {
     const items=loadData().contents.filter(c=>c.status===status && c.id!==exclude);
-    if(status==='posted') return items.filter(c=>c.postedAt>Date.now()-86400000).sort((a,b)=>b.postedAt-a.postedAt||a.id.localeCompare(b.id));
+    if(status==='posted') return items.filter(c=>onPostedBoard(c))
+        .sort((a,b)=>(a.postDate||'9999').localeCompare(b.postDate||'9999')||b.postedAt-a.postedAt||a.id.localeCompare(b.id));
     const now=Date.now();
-    return items.sort((a,b)=>{
+    return groupEpisodes(items.sort((a,b)=>{
         const na=isNewWork(a,now), nb=isNewWork(b,now);
         if(na!==nb) return na?-1:1;
         if(na) return Date.parse(b.createdAt)-Date.parse(a.createdAt) || a.id.localeCompare(b.id);
         return a.rank<b.rank?-1:a.rank>b.rank?1:a.id.localeCompare(b.id);
-    });
+    }));
 }
 function setQueuePosition(c,status,before) {
     const rows=queue(status,c.id);
