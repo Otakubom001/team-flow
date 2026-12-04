@@ -373,6 +373,50 @@ Deno.test('the short-film folder not shared yet is reported, nothing else change
   assertEquals([r.ok, r.results], [true, [{ folder: '2.หนังสั้น ทำเอง', state: 'not_shared' }]]);
 });
 
+Deno.test('skill library lists versions newest first with who/what, and flags clashes', async () => {
+  const sa = await serviceAccount();
+  const F = 'application/vnd.google-apps.folder';
+  const tree: Record<string, any[]> = {
+    hub: [{ id: 'skillA0000000', name: 'einil-horror-clips', mimeType: F }, { id: 'junk00000000', name: 'ไม่ใช่สกิล', mimeType: F }],
+    skillA0000000: [
+      { id: 'z1', name: 'einil-horror-clips_v1.zip', mimeType: 'application/zip', size: '5000' },
+      { id: 'j1', name: 'einil-horror-clips_v1.json', mimeType: 'application/json', size: '300' },
+      { id: 'z2', name: 'einil-horror-clips_v2.zip', mimeType: 'application/zip', size: '6000' },
+      { id: 'j2', name: 'einil-horror-clips_v2.json', mimeType: 'application/json', size: '300' },
+      { id: 'z3', name: 'einil-horror-clips_v3 (1).zip', mimeType: 'application/zip', size: '6000' },
+      { id: 'j4', name: 'einil-horror-clips_v4.json', mimeType: 'application/json', size: '300' }], // zip still uploading
+  };
+  const meta: Record<string, unknown> = {
+    j1: { version: 1, based_on: 0, author: 'บอม', notes: 'เวอร์ชันแรก', published_at: '2026-12-04T10:00:00Z', file_count: 15 },
+    j2: { version: 2, based_on: 1, author: 'เพชร', notes: '<b>เพิ่มเสียง</b>', published_at: '2026-12-05T10:00:00Z', file_count: 16 },
+  };
+  let shared = true;
+  const fetch = (async (input: string | URL | Request) => {
+    const url = new URL(String(input instanceof Request ? input.url : input));
+    const json = (b: unknown) => new Response(JSON.stringify(b), { headers: { 'Content-Type': 'application/json' } });
+    if (url.host === 'oauth2.googleapis.com') return json({ access_token: 't' });
+    if (url.searchParams.get('alt') === 'media') return json(meta[url.pathname.split('/').pop()!] ?? {});
+    const q = url.searchParams.get('q')!;
+    if (q.startsWith("name contains '4.คลังสกิล'")) return json({ files: shared ? [{ id: 'hub', name: '4.คลังสกิล', mimeType: F }] : [] });
+    return json({ files: tree[q.match(/^'([^']+)' in parents/)![1]] || [] });
+  }) as typeof globalThis.fetch;
+  const env: Record<string, string> = { SUPABASE_URL: 'https://db.test', SUPABASE_SERVICE_ROLE_KEY: 'service', GOOGLE_SERVICE_ACCOUNT_JSON: sa.json };
+  const handler = createHandler({ env: n => env[n], fetch, now: () => Date.parse('2026-12-05T10:00:00Z') });
+  const ask = async () => await (await handler(new Request('https://fn.test', { method: 'POST', headers: { origin: 'https://otakubom001.github.io' }, body: JSON.stringify({ action: 'skills' }) }))).json();
+
+  const r = await ask();
+  assertEquals([r.ok, r.shared, r.skills.length], [true, true, 1]);
+  const s = r.skills[0];
+  assertEquals(s.name, 'einil-horror-clips');
+  assertEquals(s.versions.map((v: any) => [v.version, v.author, v.based_on]), [[2, 'เพชร', 1], [1, 'บอม', 0]]);
+  assertEquals(s.versions[0].notes, '<b>เพิ่มเสียง</b>', 'raw text: the page escapes it');
+  assertMatch(s.versions[0].link, /^https:\/\/drive\.google\.com\/file\/d\/z2\//);
+  assertEquals(s.issues, ['v4 ยังอัปโหลดไม่ครบ', 'มีไฟล์ซ้ำ (ส่งพร้อมกัน 2 คน) ให้คนส่งทีหลังรวมงานแล้วส่งใหม่']);
+
+  shared = false;
+  assertEquals(await ask(), { ok: true, shared: false, ambiguous: false, skills: [] });
+});
+
 Deno.test('browser calls must come from the website; errors are reported, not thrown', async () => {
   const sa = await serviceAccount();
   const w = world(sa.publicKey, { '12.ห้ามดับตะเกียงที่ท่าน้ำ': LAYOUTS['12.ห้ามดับตะเกียงที่ท่าน้ำ'] });

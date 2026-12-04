@@ -176,6 +176,79 @@ async function googleToken(deps: Deps, raw: string, now: number): Promise<string
   return token;
 }
 
+function driveClient(deps: Deps, token: string) {
+  async function drive(url: string): Promise<Response> {
+    const r = await deps.fetch(url, { headers: { Authorization: 'Bearer ' + token }, signal: AbortSignal.timeout(20000) });
+    if (r.status === 403) throw new Error('Google Drive ไม่อนุญาต: เปิด Google Drive API ในโปรเจกต์ และแชร์แฟ้มให้ service account แล้วหรือยัง');
+    if (!r.ok) throw new Error('Google Drive ตอบกลับ HTTP ' + r.status);
+    return r;
+  }
+  async function list(q: string): Promise<DriveFile[]> {
+    const out: DriveFile[] = [];
+    let pageToken = '';
+    do {
+      const url = new URL(DRIVE);
+      url.searchParams.set('q', q);
+      url.searchParams.set('fields', 'nextPageToken,files(id,name,mimeType,webViewLink,size)');
+      url.searchParams.set('pageSize', '1000');
+      url.searchParams.set('supportsAllDrives', 'true');
+      url.searchParams.set('includeItemsFromAllDrives', 'true');
+      if (pageToken) url.searchParams.set('pageToken', pageToken);
+      const page = await (await drive(url.href)).json();
+      out.push(...(page.files || []).filter((f: any) => typeof f?.id === 'string' && typeof f?.name === 'string'));
+      pageToken = page.nextPageToken || '';
+    } while (pageToken && out.length < 5000);
+    return out;
+  }
+  const children = (id: string) => list(`'${id}' in parents and trashed = false`);
+  return { drive, list, children };
+}
+
+// ---- Skill library: WORK 🎬 > 4.คลังสกิล > <skill>/<skill>_v<N>.zip + .json (written by tools/skillhub/skillhub.ps1) ----
+export const SKILLS_FOLDER_NAME = '4.คลังสกิล';
+const clip = (v: unknown, n: number) => (typeof v === 'string' ? v.slice(0, n) : '');
+export async function listSkills(deps: Deps, now: number) {
+  const sa = deps.env('GOOGLE_SERVICE_ACCOUNT_JSON');
+  if (!sa) return { ok: false, error: 'ยังไม่ได้ตั้งค่า GOOGLE_SERVICE_ACCOUNT_JSON ใน Supabase' };
+  try {
+    const { drive, list, children } = driveClient(deps, await googleToken(deps, sa, now));
+    let hubId = deps.env('DRIVE_SKILLS_FOLDER_ID') || '';
+    if (!/^[A-Za-z0-9_-]{10,200}$/.test(hubId)) {
+      const found = (await list(`name contains '${SKILLS_FOLDER_NAME}' and mimeType = '${FOLDER}' and trashed = false`))
+        .filter(f => f.name.normalize('NFC').trim() === SKILLS_FOLDER_NAME);
+      if (found.length !== 1) return { ok: true, shared: false, ambiguous: found.length > 1, skills: [] };
+      hubId = found[0].id;
+    }
+    const skills = [];
+    for (const dir of (await children(hubId)).filter(f => f.mimeType === FOLDER && /^[a-z0-9][a-z0-9-]{0,63}$/.test(f.name)).slice(0, 50)) {
+      const files = await children(dir.id);
+      const zips = new Map(files.filter(f => f.name.endsWith('.zip')).map(f => [f.name, f]));
+      const issues: string[] = [];
+      const versions: { version: number; based_on: number | null; author: string; notes: string; published_at: string; file_count: number | null; size: number; link: string }[] = [];
+      const re = new RegExp('^' + dir.name + '_v(\\d{1,5})\\.json$');
+      const jsons = files.filter(f => re.test(f.name)).sort((a, b) => Number(b.name.match(re)![1]) - Number(a.name.match(re)![1])).slice(0, 40);
+      for (const j of jsons) {
+        const n = Number(j.name.match(re)![1]);
+        const zip = zips.get(dir.name + '_v' + n + '.zip');
+        if (!zip) { issues.push('v' + n + ' ยังอัปโหลดไม่ครบ'); continue; }
+        let m: any = {};
+        if (Number(j.size || 0) < 50000) { try { m = await (await drive(`${DRIVE}/${j.id}?alt=media`)).json(); } catch { /* listed without details */ } }
+        versions.push({ version: n, based_on: Number.isInteger(m.based_on) ? m.based_on : null, author: clip(m.author, 60), notes: clip(m.notes, 500),
+          published_at: clip(m.published_at, 30), file_count: Number.isInteger(m.file_count) ? m.file_count : null, size: Number(zip.size || 0),
+          link: driveLink(zip) });
+      }
+      // Two people saving the same version through Drive leaves copies like "x_v4 (1).zip".
+      if (files.some(f => / \(\d+\)\.(zip|json)$/.test(f.name))) issues.push('มีไฟล์ซ้ำ (ส่งพร้อมกัน 2 คน) ให้คนส่งทีหลังรวมงานแล้วส่งใหม่');
+      versions.forEach((v, i) => { const prev = versions[i + 1]; if (prev && v.based_on !== null && v.based_on !== prev.version) issues.push('v' + v.version + ' แก้ต่อจาก v' + v.based_on + ' ไม่ใช่ v' + prev.version); });
+      skills.push({ name: dir.name, folder: driveLink(dir), versions, issues });
+    }
+    skills.sort((a, b) => a.name.localeCompare(b.name));
+    return { ok: true, shared: true, skills };
+  } catch (e) {
+    return { ok: false, error: e instanceof Error && e.name !== 'TimeoutError' ? e.message : 'Google Drive ไม่ตอบกลับภายในเวลา' };
+  }
+}
+
 export function createHandler(deps: Deps) {
   return async (request: Request): Promise<Response> => {
     const origin = deps.env('DRIVE_ORIGIN') || 'https://otakubom001.github.io';
@@ -190,8 +263,9 @@ export function createHandler(deps: Deps) {
     if (!base || !admin) return reply({ code: 'SERVER_CONFIG_MISSING' }, 503);
     let input: any;
     try { input = await request.json(); } catch { return reply({ code: 'INVALID_REQUEST' }, 400); }
-    if (input?.action !== 'sync') return reply({ code: 'INVALID_REQUEST' }, 400);
     const now = deps.now ? deps.now() : Date.now();
+    if (input?.action === 'skills') return reply(await listSkills(deps, now));
+    if (input?.action !== 'sync') return reply({ code: 'INVALID_REQUEST' }, 400);
 
     async function api(path: string, method = 'GET', body?: unknown, extra: Record<string, string> = {}) {
       return await deps.fetch(base + '/rest/v1/' + path, { method, headers: { apikey: admin, Authorization: `Bearer ${admin}`, 'Content-Type': 'application/json', ...extra },
@@ -216,30 +290,7 @@ export function createHandler(deps: Deps) {
       const sa = deps.env('GOOGLE_SERVICE_ACCOUNT_JSON');
       if (!sa) throw new Error('ยังไม่ได้ตั้งค่า GOOGLE_SERVICE_ACCOUNT_JSON ใน Supabase');
       const token = await googleToken(deps, sa, now);
-      async function drive(url: string): Promise<Response> {
-        const r = await deps.fetch(url, { headers: { Authorization: 'Bearer ' + token }, signal: AbortSignal.timeout(20000) });
-        if (r.status === 403) throw new Error('Google Drive ไม่อนุญาต: เปิด Google Drive API ในโปรเจกต์ และแชร์แฟ้มให้ service account แล้วหรือยัง');
-        if (!r.ok) throw new Error('Google Drive ตอบกลับ HTTP ' + r.status);
-        return r;
-      }
-      async function list(q: string): Promise<DriveFile[]> {
-        const out: DriveFile[] = [];
-        let pageToken = '';
-        do {
-          const url = new URL(DRIVE);
-          url.searchParams.set('q', q);
-          url.searchParams.set('fields', 'nextPageToken,files(id,name,mimeType,webViewLink,size)');
-          url.searchParams.set('pageSize', '1000');
-          url.searchParams.set('supportsAllDrives', 'true');
-          url.searchParams.set('includeItemsFromAllDrives', 'true');
-          if (pageToken) url.searchParams.set('pageToken', pageToken);
-          const page = await (await drive(url.href)).json();
-          out.push(...(page.files || []).filter((f: any) => typeof f?.id === 'string' && typeof f?.name === 'string'));
-          pageToken = page.nextPageToken || '';
-        } while (pageToken && out.length < 5000);
-        return out;
-      }
-      const children = (id: string) => list(`'${id}' in parents and trashed = false`);
+      const { drive, list, children } = driveClient(deps, token);
       async function noteText(f: DriveFile): Promise<string> {
         const url = f.mimeType === GDOC ? `${DRIVE}/${f.id}/export?mimeType=text/plain` : `${DRIVE}/${f.id}?alt=media`;
         if (f.mimeType !== GDOC && Number(f.size || 0) > 200000) return '';

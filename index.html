@@ -456,7 +456,7 @@ html .cal-event-dot.is-posted { box-shadow: inset 0 0 0 1px rgba(124, 240, 181, 
     }
     </style>
     <link rel="stylesheet" href="midnight.css?v=1">
-    <link rel="stylesheet" href="studios.css?v=3">
+    <link rel="stylesheet" href="studios.css?v=4">
     <link rel="stylesheet" href="ideas.css?v=1">
     <link rel="stylesheet" href="christmas.css?v=1">
     <script src="theme-init.js?v=3"></script>
@@ -531,6 +531,9 @@ html .cal-event-dot.is-posted { box-shadow: inset 0 0 0 1px rgba(124, 240, 181, 
             </a>
             <a href="#" class="nav-item" data-page="trends" data-studio-only="ladyploy">
                 <i class="fas fa-bolt"></i><span>กระแส AI</span>
+            </a>
+            <a href="#" class="nav-item" data-page="skills" data-studio-only="enil">
+                <i class="fas fa-toolbox"></i><span>คลังสกิล</span>
             </a>
             <a href="#" class="nav-item" data-page="publish" data-studio-only="enil">
                 <i class="fas fa-paper-plane"></i><span>เผยแพร่คอนเทนต์</span>
@@ -786,6 +789,24 @@ html .cal-event-dot.is-posted { box-shadow: inset 0 0 0 1px rgba(124, 240, 181, 
             <div class="idea-board" id="idea-board"></div>
         </section>
         <!-- ==================== AI TRENDS (Ladyploy) ==================== -->
+        <section class="page" id="page-skills" aria-labelledby="skills-heading">
+            <p class="page-kicker">SKILL LIBRARY</p>
+            <div class="page-header">
+                <div><h1 id="skills-heading"><i class="fas fa-toolbox"></i> คลังสกิล</h1><p class="subtitle">สกิล Claude ของทีมทุกเวอร์ชัน เก็บไว้ใน Google Drive แฟ้ม 4.คลังสกิล · ใครส่ง แก้อะไร ย้อนเวอร์ชันได้</p></div>
+                <button type="button" class="btn" id="skills-reload"><i class="fas fa-rotate" aria-hidden="true"></i> โหลดใหม่</button>
+            </div>
+            <div class="card skill-howto">
+                <h3><i class="fas fa-circle-info"></i> ใช้ยังไง</h3>
+                <ol>
+                    <li><strong>ครั้งแรกในแต่ละเครื่อง:</strong> ในโปรแกรม Google Drive ให้แฟ้ม 4.คลังสกิล อยู่ใน My Drive (กด "เพิ่มทางลัดไปยังไดรฟ์") แล้วคัดลอกคำสั่งนี้ไปวางใน Claude (แท็บ Code)<div id="skills-first-time" class="skill-actions"></div></li>
+                    <li><strong>อัปเดตสกิล:</strong> กดปุ่ม "คำสั่งให้ Claude อัปเดต" ของสกิลนั้น แล้ววางใน Claude ระบบสำรองของเดิมไว้ก่อนเสมอ ถ้าพังจะคืนของเดิมให้เอง</li>
+                    <li><strong>ส่งเวอร์ชันใหม่:</strong> บอก Claude ว่า "ส่งสกิล &lt;ชื่อ&gt; ขึ้นคลังสกิลทีม" ระบบตรวจไฟล์และรหัสลับก่อน ถ้ามีคนส่งเวอร์ชันใหม่กว่าระหว่างที่เราแก้ Claude จะรวมงานให้ก่อนส่ง ไม่มีของใครหาย</li>
+                    <li><strong>ใช้ claude.ai:</strong> กด "ดาวน์โหลด zip" แล้วอัปโหลดในหน้า Settings › Capabilities › Skills</li>
+                </ol>
+            </div>
+            <div id="skills-list" class="skills-list"></div>
+        </section>
+
         <section class="page" id="page-trends" aria-labelledby="trends-heading">
             <p class="page-kicker">AI TRENDS</p>
             <div class="page-header">
@@ -1244,7 +1265,7 @@ function saveData(d) {
 // never loading, showing or writing another studio's work by mistake.
 const STUDIOS = {
     enil: { id: 'enil', name: 'อีนิล', topbar: 'ทีมอีนิล', mark: 'CREATE WITH PURPOSE',
-        members: ['พลอย', 'บอม', 'เพชร'], pages: ['dashboard', 'content', 'ideas', 'workflow', 'calendar', 'publish'],
+        members: ['พลอย', 'บอม', 'เพชร'], pages: ['dashboard', 'content', 'ideas', 'workflow', 'calendar', 'publish', 'skills'],
         statuses: STATUS_LABELS, defaultStatus: 'waiting_clip', readyStatuses: ['ready'] },
     // Ladyploy has only three steps. They reuse the existing status values so no
     // database change is needed: making_image = image ready, ready = video ready.
@@ -1591,6 +1612,7 @@ function navigateTo(page) {
     if (page === 'calendar') renderCalendar();
     if (page === 'trends' && window.TrendsPage) TrendsPage.render();
     if (page === 'ideas' && window.IdeasPage) IdeasPage.render();
+    if (page === 'skills' && window.SkillsPage) SkillsPage.render();
     setMenuOpen(false);
 }
 
@@ -2540,6 +2562,7 @@ initCalendar();
     <script src="ideas.js?v=2"></script>
     <script src="trends.js?v=6"></script>
     <script src="drive.js?v=3"></script>
+    <script src="skills.js?v=1"></script>
     <script src="christmas.js?v=1"></script>
     <script src="publish-rules.js?v=2"></script>
     <script src="publisher-storage.js?v=1"></script>

@@ -138,6 +138,18 @@ SQL Editor → New query → วาง `migrations/202611280001_idea_board.sql` 
 ย้อนกลับ: `select cron.unschedule('enil-drive-sync');` แล้ววาง `migrations/202612020001_drive_sync_rollback.sql` → Run
 งานที่ระบบเพิ่มไปแล้วยังอยู่ในอีนิลตามปกติ ลบ secret และฟังก์ชันได้ที่ Edge Functions และยกเลิกแชร์แฟ้มใน Drive
 
+## 3.4 คลังสกิลทีม (หน้า "คลังสกิล" ในอีนิล)
+
+สกิล Claude ของทีมทุกเวอร์ชันอยู่ใน Google Drive `WORK 🎬 › 4.คลังสกิล`:
+`<สกิล>/<สกิล>_v<เลข>.zip` (ทั้งแฟ้มสกิล) + `.json` (ใครส่ง เมื่อไหร่ แก้อะไร แก้ต่อจากเวอร์ชันไหน)
+และ `skillhub.ps1` ที่บนสุดของแฟ้ม สำหรับติดตั้งครั้งแรกในเครื่องใหม่
+- ติดตั้ง/ส่ง/รวมงานทำบนเครื่องแต่ละคนผ่านสกิล `teamflow-skill-hub` (สคริปต์ `tools/skillhub/skillhub.ps1`)
+  - ส่งได้เฉพาะเมื่อแก้ต่อจากเวอร์ชันล่าสุด ถ้ามีคนส่งก่อนต้อง `prepare-merge` ให้ Claude รวมแล้วส่งใหม่
+  - ก่อนส่งตรวจ: SKILL.md ชื่อตรง, ไม่มีรหัสลับ/API key/service_role key, ไม่มีไฟล์โปรแกรม (.exe ฯลฯ), ขนาดไม่เกิน 25 MB
+  - ติดตั้งจะสำรองของเดิมไว้ที่ `%USERPROFILE%\.claude\skill-backups` ก่อน ถ้าพังคืนของเดิมให้เอง และไม่ทับงานที่ยังไม่ได้ส่ง
+- หน้าเว็บอ่านรายการผ่านฟังก์ชันเดียวกับ Drive (`{"action":"skills"}`) ต้องแชร์แฟ้ม `4.คลังสกิล` ให้ service account (Viewer พอ)
+  และแชร์ให้คนในทีมเป็น Editor (ทุกคนต้องเพิ่มทางลัดแฟ้มนี้ใน My Drive ของโปรแกรม Google Drive)
+- ทดสอบ: `powershell -ExecutionPolicy Bypass -File tests\skillhub.tests.ps1`
 ## 4. Deploy หน้าเว็บ
 
 อัปโหลด/commit ไฟล์ `index.html`, `theme-init.js`, `studios.css`, `trends.js`, `ideas.js`, `ideas.css`, `drive.js` ขึ้น GitHub Pages
