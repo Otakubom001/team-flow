@@ -76,7 +76,7 @@ async function serviceAccount() {
 }
 
 type Row = Record<string, any>;
-function world(publicKey: CryptoKey, folders: Record<string, DriveFile[]>) {
+function world(publicKey: CryptoKey, folders: Record<string, DriveFile[]>, shortFolders: Record<string, DriveFile[]> | null = {}) {
   const db: Record<string, Row[]> = { drive_sync_runs: [], drive_imports: [], contents: [{ id: 'old', title: '🎦AI  ไรเดอร์กะดึก ตอนที่ 1', studio_id: 'enil' }] };
   const drive = new Map<string, DriveFile[]>(); // parent id -> children
   const ids = new Map<string, string>();
@@ -98,6 +98,10 @@ function world(publicKey: CryptoKey, folders: Record<string, DriveFile[]>) {
   }
   drive.get(root)!.push({ id: idOf('0'), name: '0.ลงแล้ว', mimeType: 'application/vnd.google-apps.folder' });
   drive.set(idOf('0'), []);
+  const short = idOf('short'), shortPosted = idOf('short/posted');
+  drive.set(short, [{ id: shortPosted, name: 'ลงเเล้ว', mimeType: 'application/vnd.google-apps.folder' }]);
+  drive.set(shortPosted, []);
+  for (const name of Object.keys(shortFolders || {})) { drive.get(short)!.push({ id: idOf('short/' + name), name, mimeType: 'application/vnd.google-apps.folder' }); drive.set(idOf('short/' + name), []); }
   const calls: string[] = [];
   let driveStatus = 200, moveStatus = 200;
   const moves: string[] = [];
@@ -138,6 +142,7 @@ function world(publicKey: CryptoKey, folders: Record<string, DriveFile[]>) {
       if (q.startsWith("name contains '1.การ์ตูนเรื่องสั้น AI'")) return json({ files: [
         { id: root, name: '1.การ์ตูนเรื่องสั้น AI ', mimeType: 'application/vnd.google-apps.folder' },
         { id: 'idbackup000000', name: '1.การ์ตูนเรื่องสั้น AI (สำรอง)', mimeType: 'application/vnd.google-apps.folder' }] });
+      if (q.startsWith("name contains '2.หนังสั้น'")) return json({ files: shortFolders ? [{ id: short, name: '2.หนังสั้น ทำเอง', mimeType: 'application/vnd.google-apps.folder' }] : [] });
       const parent = q.match(/^'([^']+)' in parents/)![1];
       return json({ files: drive.get(parent) || [] });
     }
@@ -169,7 +174,7 @@ function world(publicKey: CryptoKey, folders: Record<string, DriveFile[]>) {
     if (method === 'DELETE') { const gone = new Set(filter(rows, url.searchParams)); db[table] = rows.filter(r => !gone.has(r)); return new Response(null, { status: 204 }); }
     return json({}, 405);
   }) as typeof globalThis.fetch;
-  return { db, fetch, calls, moves, drive, root, posted: idOf('0'), setDriveStatus: (s: number) => { driveStatus = s; }, setMoveStatus: (s: number) => { moveStatus = s; } };
+  return { db, fetch, calls, moves, drive, root, posted: idOf('0'), short, shortPosted, setDriveStatus: (s: number) => { driveStatus = s; }, setMoveStatus: (s: number) => { moveStatus = s; } };
 }
 
 Deno.test('sync creates the four stories once, skips existing and incomplete folders', async () => {
@@ -327,6 +332,45 @@ Deno.test('without Editor access the move is reported and imports still work', a
   assertEquals(r.results, [{ folder: '9.ไรเดอร์กะดึก', state: 'already_in_web' }, { folder: '12.ห้ามดับตะเกียงที่ท่าน้ำ', state: 'imported' },
     { folder: '9.ไรเดอร์กะดึก', state: 'move_denied' }]);
   assertEquals(w.drive.get(w.root)!.length, 3, 'nothing moved');
+});
+
+Deno.test('"2.หนังสั้น ทำเอง": finished stories move into its "ลงเเล้ว", matched by title, nothing imported', async () => {
+  const sa = await serviceAccount();
+  const w = world(sa.publicKey, {}, { '5.หลิงเอ๋อร์-ลูกมังกรจอมวางหมาก': [], '1.ห้องเช่า ราคาถูก': [], '4.ตาชืนหลงตานี': [] });
+  w.db.contents.push(
+    { id: 'l1', title: '🎦 หลิงเอ๋อร์-ลูกมังกรจอมวางหมาก ตอนที่ 1', post_date: '2026-12-04', studio_id: 'enil' },
+    { id: 'l2', title: '🎦หลิงเอ๋อร์-ลูกมังกรจอมวางหมาก ตอนที่ 2', post_date: '2026-12-06', studio_id: 'enil' },
+    { id: 'r1', title: '🎦 ห้องเช่า ราคาถูก ตอนที่ 1', post_date: '2026-12-01', studio_id: 'enil' },
+    { id: 'r2', title: '🎦 ห้องเช่า ราคาถูก ตอนที่ 2', post_date: null, studio_id: 'enil' },
+    { id: 't1', title: '🎦 ตาชื่นหลงตานี ตอนที่ 1', post_date: '2026-11-30', studio_id: 'enil' });
+  let now = Date.parse('2026-12-06T10:00:00Z');
+  const env: Record<string, string> = { SUPABASE_URL: 'https://db.test', SUPABASE_SERVICE_ROLE_KEY: 'service', GOOGLE_SERVICE_ACCOUNT_JSON: sa.json };
+  const handler = createHandler({ env: n => env[n], fetch: w.fetch, now: () => now });
+  const call = async () => await (await handler(new Request('https://fn.test', { method: 'POST', body: JSON.stringify({ action: 'sync' }) }))).json();
+  const names = (id: string) => w.drive.get(id)!.map(f => f.name);
+
+  // 6th: episode 2 posts today -> stays. Room: episode 2 has no date -> stays. "ตาชืน" is spelled differently -> reported.
+  let r = await call();
+  assertEquals(r.results, [{ folder: '2.หนังสั้น ทำเอง / 4.ตาชืนหลงตานี', state: 'no_match' }]);
+  assertEquals(w.moves, []);
+
+  now = Date.parse('2026-12-07T01:00:00Z');
+  r = await call();
+  assert(r.results.some((x: any) => x.folder === '2.หนังสั้น ทำเอง / 5.หลิงเอ๋อร์-ลูกมังกรจอมวางหมาก' && x.state === 'moved_to_posted'));
+  assert(names(w.shortPosted).includes('5.หลิงเอ๋อร์-ลูกมังกรจอมวางหมาก'));
+  assert(names(w.short).includes('1.ห้องเช่า ราคาถูก') && names(w.short).includes('4.ตาชืนหลงตานี'));
+  assertEquals(w.moves[0].split(' ').slice(1), [w.shortPosted, w.short]);
+  assertEquals(w.db.contents.length, 6, 'no tasks created from short films');
+  assertEquals(w.db.drive_imports, []);
+});
+
+Deno.test('the short-film folder not shared yet is reported, nothing else changes', async () => {
+  const sa = await serviceAccount();
+  const w = world(sa.publicKey, {}, null);
+  const env: Record<string, string> = { SUPABASE_URL: 'https://db.test', SUPABASE_SERVICE_ROLE_KEY: 'service', GOOGLE_SERVICE_ACCOUNT_JSON: sa.json };
+  const handler = createHandler({ env: n => env[n], fetch: w.fetch, now: () => Date.parse('2026-12-06T10:00:00Z') });
+  const r = await (await handler(new Request('https://fn.test', { method: 'POST', body: JSON.stringify({ action: 'sync' }) }))).json();
+  assertEquals([r.ok, r.results], [true, [{ folder: '2.หนังสั้น ทำเอง', state: 'not_shared' }]]);
 });
 
 Deno.test('browser calls must come from the website; errors are reported, not thrown', async () => {

@@ -12,6 +12,7 @@
 // - ใช้ service account (secret GOOGLE_SERVICE_ACCOUNT_JSON) เห็นเฉพาะแฟ้มที่แชร์ให้บัญชีนั้น
 // - เรื่องที่วันโพสต์ของทุกงานผ่านไปแล้ว ย้ายแฟ้มเรื่องเข้า "0.ลงแล้ว" (ต้องให้ service account เป็น Editor)
 //   ย้ายเฉพาะแฟ้มเรื่องที่ระบบรู้จักใน drive_imports ไปที่แฟ้มนั้นเท่านั้น ไม่ลบ ไม่แก้ไฟล์ใน Drive
+// - แฟ้ม "2.หนังสั้น ทำเอง": ไม่สร้างงาน แค่จับคู่ชื่อแฟ้มเรื่องกับชื่องาน แล้วย้ายเรื่องที่โพสต์ครบเข้า "ลงเเล้ว" ของแฟ้มนั้น
 // - ตัวตั้งเวลาเรียกทุกชั่วโมง (migrations/202612020002_drive_sync_schedule.sql)
 //   สกิลทำคลิปและปุ่มในหน้าเว็บเรียกได้ทันที เว้นกัน 1 นาที
 type Deps = { env: (name: string) => string | undefined; fetch: typeof fetch; now?: () => number };
@@ -25,6 +26,7 @@ export type Parts = {
 
 const STUDIO = 'enil';
 export const ROOT_FOLDER_NAME = '1.การ์ตูนเรื่องสั้น AI';
+export const SHORT_FOLDER_NAME = '2.หนังสั้น ทำเอง';
 export const COOLDOWN_MS = 60000;
 const RUN_RETENTION_DAYS = 30;
 const FOLDER = 'application/vnd.google-apps.folder';
@@ -117,6 +119,10 @@ function textBlock(text: string): string {
 }
 export function newId(now: number): string {
   return now.toString(36) + crypto.getRandomValues(new Uint32Array(1))[0].toString(36).slice(0, 5).padStart(5, '0');
+}
+// "0.ลงแล้ว", "ลงเเล้ว" (typed with two เ) and the like.
+export function isPostedFolder(f: DriveFile): boolean {
+  return f.mimeType === FOLDER && /^\s*(?:\d+\s*\.\s*)?ลง(?:แ|เเ)ล้ว\s*$/.test(f.name.normalize('NFC'));
 }
 // "YYYY-MM-DD" in Thai time (UTC+7), the same day the website calls today.
 export function thaiDay(now: number): string {
@@ -320,26 +326,55 @@ export function createHandler(deps: Deps) {
 
       // Stories whose every task has a post date that has passed (the calendar is already scheduled on the page)
       // move into "0.ลงแล้ว". Only story folders this function knows, only that one destination, nothing deleted.
-      const postedFolder = rootItems.find(f => f.mimeType === FOLDER && /^\s*0\s*\.\s*ลงแล้ว\s*$/.test(f.name.normalize('NFC')));
+      const today = thaiDay(now);
+      const tasks: { id: string; title: string; post_date: string | null }[] = await rows(`contents?studio_id=eq.${STUDIO}&select=id,title,post_date&limit=10000`);
+      const byTitle = (title: string) => { const key = normalizeTitle(title); return key.length >= 3 ? tasks.filter(t => normalizeTitle(t.title).includes(key)) : []; };
+      let moved = 0;
+      // Returns false when Drive refuses (the service account is still a Viewer): stop trying in that folder.
+      async function moveInto(folder: DriveFile, label: string, from: string, to: string): Promise<boolean> {
+        const url = `${DRIVE}/${folder.id}?addParents=${to}&removeParents=${from}&supportsAllDrives=true&fields=id`;
+        const r = await deps.fetch(url, { method: 'PATCH', headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' }, body: '{}', signal: AbortSignal.timeout(20000) });
+        if (r.status === 401 || r.status === 403) { summary.push({ folder: label, state: 'move_denied' }); return false; }
+        summary.push({ folder: label, state: r.ok ? 'moved_to_posted' : 'move_failed' });
+        if (r.ok) moved++;
+        return true;
+      }
+
+      // 1) The AI cartoon folder: only story folders this function knows (drive_imports).
+      const postedFolder = rootItems.find(isPostedFolder);
       if (postedFolder) {
-        const today = thaiDay(now);
         const known = new Map<string, any>((await rows(`drive_imports?studio_id=eq.${STUDIO}&select=folder_id,series_title,status,content_ids&limit=10000`))
           .map((r: any) => [String(r.folder_id), r]));
-        const tasks: { id: string; title: string; post_date: string | null }[] = await rows(`contents?studio_id=eq.${STUDIO}&select=id,title,post_date&limit=10000`);
-        let moved = 0;
         for (const folder of folders) {
           const rec = known.get(folder.id);
           if (!rec || !['imported', 'already_in_web'].includes(rec.status) || moved >= 10) continue;
-          const key = normalizeTitle(String(rec.series_title || ''));
           const ids: string[] = Array.isArray(rec.content_ids) ? rec.content_ids.map(String) : [];
-          const mine = rec.status === 'imported' ? tasks.filter(t => ids.includes(t.id))
-            : key ? tasks.filter(t => normalizeTitle(t.title).includes(key)) : [];
-          if (!storyFinished(mine, today)) continue;
-          const url = `${DRIVE}/${folder.id}?addParents=${postedFolder.id}&removeParents=${rootId}&supportsAllDrives=true&fields=id`;
-          const r = await deps.fetch(url, { method: 'PATCH', headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' }, body: '{}', signal: AbortSignal.timeout(20000) });
-          if (r.status === 401 || r.status === 403) { summary.push({ folder: folder.name, state: 'move_denied' }); break; }
-          summary.push({ folder: folder.name, state: r.ok ? 'moved_to_posted' : 'move_failed' });
-          if (r.ok) moved++;
+          const mine = rec.status === 'imported' ? tasks.filter(t => ids.includes(t.id)) : byTitle(String(rec.series_title || ''));
+          if (storyFinished(mine, today) && !(await moveInto(folder, folder.name, rootId, postedFolder.id))) break;
+        }
+      }
+
+      // 2) "2.หนังสั้น ทำเอง": no import, only matched to tasks by folder title, moved into its own "ลงแล้ว".
+      let shortId = deps.env('DRIVE_SHORT_FOLDER_ID') || '';
+      if (shortId && !/^[A-Za-z0-9_-]{10,200}$/.test(shortId)) shortId = '';
+      if (!shortId) {
+        const found = (await list(`name contains '${SHORT_FOLDER_NAME.split(' ')[0]}' and mimeType = '${FOLDER}' and trashed = false`))
+          .filter(f => f.name.normalize('NFC').trim() === SHORT_FOLDER_NAME);
+        if (found.length === 1) shortId = found[0].id;
+        else summary.push({ folder: SHORT_FOLDER_NAME, state: found.length ? 'short_ambiguous' : 'not_shared' });
+      }
+      if (shortId) {
+        const items = await children(shortId);
+        const shortPosted = items.find(isPostedFolder);
+        if (!shortPosted) summary.push({ folder: SHORT_FOLDER_NAME, state: 'no_posted_folder' });
+        else {
+          for (const folder of items.filter(f => f.mimeType === FOLDER && f !== shortPosted && parseStoryFolder(f.name) && /^[A-Za-z0-9_-]{10,200}$/.test(f.id))) {
+            if (moved >= 10) break;
+            const label = SHORT_FOLDER_NAME + ' / ' + folder.name;
+            const mine = byTitle(parseStoryFolder(folder.name)!.title);
+            if (!mine.length) { summary.push({ folder: label, state: 'no_match' }); continue; }
+            if (storyFinished(mine, today) && !(await moveInto(folder, label, shortId, shortPosted.id))) break;
+          }
         }
       }
     } catch (e) {
