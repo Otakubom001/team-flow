@@ -8,10 +8,11 @@ $hub = Join-Path $root 'hub'; New-Item -ItemType Directory -Path $hub | Out-Null
 $utf8 = New-Object Text.UTF8Encoding $false
 $failures = 0; $passed = 0
 
-function Hub([string]$who, [string[]]$hubArgs) {
-    $skills = Join-Path $root "$who\skills"; $backups = Join-Path $root "$who\backups"
+function Hub([string]$who, [string[]]$hubArgs, [switch]$NoAuthor) {
+    $skills = Join-Path $root "$who\skills"; $backups = Join-Path $root "$who\backups"; $config = Join-Path $root "$who\config.json"
     $ErrorActionPreference = 'Continue'
-    $out = & powershell -NoProfile -ExecutionPolicy Bypass -File $script @hubArgs -Json -HubRoot $hub -SkillsRoot $skills -BackupRoot $backups -Author $who 2>&1
+    $extra = @(); if (-not $NoAuthor) { $extra = @('-Author', $who) }
+    $out = & powershell -NoProfile -ExecutionPolicy Bypass -File $script @hubArgs -Json -HubRoot $hub -SkillsRoot $skills -BackupRoot $backups -ConfigPath $config @extra 2>&1
     $code = $LASTEXITCODE
     $text = ($out | Out-String)
     $obj = $null; try { $obj = $text | ConvertFrom-Json } catch { }
@@ -113,6 +114,35 @@ try {
     [IO.File]::WriteAllBytes($zip, $good)
     $r = Hub 'เพชร' @('install', 'demo-skill', '-Version', '3', '-Force')
     Check ($r.Code -eq 0 -and $r.Out.version -eq 3) 'restored zip installs fine'
+
+    Write-Host 'thai info, picture, changes, remembered name'
+    Add-Type -AssemblyName System.Drawing
+    function Pic([string]$path, [int]$w, [int]$h) {
+        New-Item -ItemType Directory -Path (Split-Path $path -Parent) -Force | Out-Null
+        $tmp = Join-Path $root ([guid]::NewGuid().ToString('N') + '.png'); $b = New-Object Drawing.Bitmap $w, $h; $b.Save($tmp, [Drawing.Imaging.ImageFormat]::Png); $b.Dispose(); Move-Item -LiteralPath $tmp -Destination $path
+    }
+    $stories = Join-Path $root '1.การ์ตูนเรื่องสั้น AI'   # (on Drive the name ends with a space; Windows folders cannot)
+    Pic (Join-Path $stories '0.ลงแล้ว\12.เรื่องเก่า\ปก_เรื่องเก่า_YouTube.png') 300 200
+    Pic (Join-Path $stories '14.เรื่องล่าสุด\ปกแนวตั้ง_เรื่องล่าสุด_ตอนที่1.png') 200 300
+    Pic (Join-Path $stories '14.เรื่องล่าสุด\ปก_เรื่องล่าสุด_YouTube.png') 2560 1440
+    New-Item -ItemType Directory -Path (Join-Path $stories '15.ยังไม่มีปก') -Force | Out-Null
+    Put (Join-Path (SkillDir 'เพชร') 'HUB-INFO.json') '{"title":"สกิลเดโม","about":"ไว้ทดสอบ","kind":"work","preview":"latest-story-cover"}'
+    $r = Hub 'เพชร' @('changes', 'demo-skill')
+    Check ($r.Code -eq 0 -and @($r.Out.added) -contains 'HUB-INFO.json' -and @($r.Out.changed).Count -eq 0) 'changes lists the new file' $r.Text
+    if ($r.Out.base_dir) { Remove-Item -LiteralPath (Split-Path $r.Out.base_dir -Parent) -Recurse -Force -ErrorAction SilentlyContinue }
+    $r = Hub 'เพชร' @('preview', 'demo-skill')
+    Check ($r.Code -eq 0 -and $r.Out.image -like '*14.เรื่องล่าสุด\ปก_เรื่องล่าสุด_YouTube.png') 'preview picks the newest YouTube cover' $r.Text
+    $r = Hub 'เพชร' @('publish', 'demo-skill', '-Notes', 'เพิ่มคำอธิบาย') -NoAuthor
+    Check ($r.Code -eq 0 -and $r.Out.version -eq 4) 'name remembered from the last send' $r.Text
+    $j = Get-Content -Raw -Encoding UTF8 (Join-Path $hub 'demo-skill\demo-skill_v4.json') | ConvertFrom-Json
+    Check ($j.author -eq 'เพชร' -and $j.title -eq 'สกิลเดโม' -and $j.kind -eq 'work' -and $j.image -eq 'demo-skill_v4.jpg') 'json has thai info and picture' ($j | ConvertTo-Json)
+    $img = [Drawing.Image]::FromFile((Join-Path $hub 'demo-skill\demo-skill_v4.jpg')); $w = $img.Width; $img.Dispose()
+    Check ($w -eq 1280) 'picture shrunk to web size' $w
+    Add-Content -LiteralPath (Join-Path (SkillDir 'เพชร') 'SKILL.md') -Value 'อีกนิด' -Encoding UTF8
+    $r = Hub 'เพชร' @('publish', 'demo-skill', '-Notes', 'x', '-NoImage') -NoAuthor
+    Check ($r.Code -eq 0 -and -not (Test-Path (Join-Path $hub 'demo-skill\demo-skill_v5.jpg'))) '-NoImage sends without a picture'
+    $r = Hub 'ใหม่' @('publish', 'demo-skill', '-Notes', 'x') -NoAuthor
+    Check ($r.Code -eq 1 -and $r.Text -match 'Author') 'new computer must give a name once' $r.Text
 } finally {
     Remove-Item -LiteralPath $root -Recurse -Force -ErrorAction SilentlyContinue
 }

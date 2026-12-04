@@ -383,18 +383,22 @@ Deno.test('skill library lists versions newest first with who/what, and flags cl
       { id: 'j1', name: 'einil-horror-clips_v1.json', mimeType: 'application/json', size: '300' },
       { id: 'z2', name: 'einil-horror-clips_v2.zip', mimeType: 'application/zip', size: '6000' },
       { id: 'j2', name: 'einil-horror-clips_v2.json', mimeType: 'application/json', size: '300' },
+      { id: 'i2', name: 'einil-horror-clips_v2.jpg', mimeType: 'image/jpeg', size: '4' },
+      { id: 'i1', name: 'einil-horror-clips_v1.png', mimeType: 'image/png', size: '9000000' }, // too big: not offered
       { id: 'z3', name: 'einil-horror-clips_v3 (1).zip', mimeType: 'application/zip', size: '6000' },
       { id: 'j4', name: 'einil-horror-clips_v4.json', mimeType: 'application/json', size: '300' }], // zip still uploading
   };
   const meta: Record<string, unknown> = {
     j1: { version: 1, based_on: 0, author: 'บอม', notes: 'เวอร์ชันแรก', published_at: '2026-12-04T10:00:00Z', file_count: 15 },
-    j2: { version: 2, based_on: 1, author: 'เพชร', notes: '<b>เพิ่มเสียง</b>', published_at: '2026-12-05T10:00:00Z', file_count: 16 },
+    j2: { version: 2, based_on: 1, author: 'เพชร', notes: '<b>เพิ่มเสียง</b>', published_at: '2026-12-05T10:00:00Z', file_count: 16,
+      title: 'เขียนเรื่องผีช่องอีนิล', about: 'เขียนเรื่อง 3 ตอน', kind: 'work' },
   };
   let shared = true;
   const fetch = (async (input: string | URL | Request) => {
     const url = new URL(String(input instanceof Request ? input.url : input));
     const json = (b: unknown) => new Response(JSON.stringify(b), { headers: { 'Content-Type': 'application/json' } });
     if (url.host === 'oauth2.googleapis.com') return json({ access_token: 't' });
+    if (url.searchParams.get('alt') === 'media' && url.pathname.endsWith('/i2')) return new Response(new Uint8Array([255, 216, 255, 217]));
     if (url.searchParams.get('alt') === 'media') return json(meta[url.pathname.split('/').pop()!] ?? {});
     const q = url.searchParams.get('q')!;
     if (q.startsWith("name contains '4.คลังสกิล'")) return json({ files: shared ? [{ id: 'hub', name: '4.คลังสกิล', mimeType: F }] : [] });
@@ -412,6 +416,14 @@ Deno.test('skill library lists versions newest first with who/what, and flags cl
   assertEquals(s.versions[0].notes, '<b>เพิ่มเสียง</b>', 'raw text: the page escapes it');
   assertMatch(s.versions[0].link, /^https:\/\/drive\.google\.com\/file\/d\/z2\//);
   assertEquals(s.issues, ['v4 ยังอัปโหลดไม่ครบ', 'มีไฟล์ซ้ำ (ส่งพร้อมกัน 2 คน) ให้คนส่งทีหลังรวมงานแล้วส่งใหม่']);
+  assertEquals([s.title, s.about, s.kind], ['เขียนเรื่องผีช่องอีนิล', 'เขียนเรื่อง 3 ตอน', 'work']);
+  assertEquals(s.versions.map((v: any) => v.has_image), [true, false]);
+
+  const image = async (body: unknown) => await (await handler(new Request('https://fn.test', { method: 'POST', body: JSON.stringify({ action: 'skill-image', ...body as object }) }))).json();
+  assertEquals(await image({ skill: 'einil-horror-clips', version: 2 }), { ok: true, mime: 'image/jpeg', data: btoa(String.fromCharCode(255, 216, 255, 217)) });
+  assertEquals((await image({ skill: 'einil-horror-clips', version: 1 })).error, 'ภาพใหญ่เกินไป');
+  assertEquals((await image({ skill: "x' or name contains '", version: 2 })).ok, false);
+  assertEquals((await image({ skill: 'einil-horror-clips', version: '2' })).ok, false);
 
   shared = false;
   assertEquals(await ask(), { ok: true, shared: false, ambiguous: false, skills: [] });

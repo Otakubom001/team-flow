@@ -65,17 +65,52 @@
         loading = false; draw();
     }
 
+    // Preview pictures come through the same function (Drive files are private); fetched once each, on demand.
+    const images = new Map();
+    function imageData(name, version) {
+        const key = name + '@' + version;
+        if (!images.has(key)) {
+            images.set(key, sb.functions.invoke(DRIVE_FUNCTION, { body: { action: 'skill-image', skill: name, version } })
+                .then(({ data }) => (data && data.ok && /^image\/(jpeg|png|webp)$/.test(data.mime) && typeof data.data === 'string') ? 'data:' + data.mime + ';base64,' + data.data : null)
+                .catch(() => null));
+        }
+        return images.get(key);
+    }
+    function picture(name, v, className) {
+        const fig = el('figure', className);
+        const img = el('img');
+        img.alt = 'ภาพตัวอย่างงานจาก ' + name + ' v' + v.version;
+        img.loading = 'lazy'; img.decoding = 'async';
+        fig.append(img, el('figcaption', '', 'ตัวอย่างงานจาก v' + v.version));
+        fig.classList.add('is-loading');
+        imageData(name, v.version).then(src => { if (src) { img.src = src; fig.classList.remove('is-loading'); } else fig.remove(); });
+        return fig;
+    }
+
     function skillCard(s) {
         const latest = s.versions[0];
-        const card = el('article', 'card skill-card');
+        const isTool = s.kind === 'tool';
+        const card = el('article', 'card skill-card' + (isTool ? ' is-tool' : ''));
+        if (latest && latest.has_image) card.append(picture(s.name, latest, 'skill-picture'));
         const head = el('div', 'skill-head');
-        head.append(el('h3', 'skill-name', s.name), el('span', 'skill-badge', latest ? 'v' + latest.version : 'ยังไม่มีเวอร์ชัน'));
+        const names = el('div', 'skill-names');
+        names.append(el('h3', 'skill-name', s.title || s.name));
+        if (s.title) names.append(el('code', 'skill-code', s.name));
+        head.append(names, el('span', 'skill-badge', latest ? 'v' + latest.version : 'ยังไม่มีเวอร์ชัน'));
         card.append(head);
+        card.append(el('span', 'skill-kind', isTool ? 'ตัวช่วยระบบ' : 'สกิลทำงาน'));
+        if (s.about) card.append(el('p', 'skill-about', s.about));
         if (latest) {
             card.append(el('p', 'skill-meta', 'ล่าสุดโดย ' + (latest.author || '—') + ' · ' + thaiDate(latest.published_at) + (latest.file_count ? ' · ' + latest.file_count + ' ไฟล์' : '') + ' · ' + sizeText(latest.size)));
-            if (latest.notes) card.append(el('p', 'skill-notes', latest.notes));
+            if (latest.notes) {
+                const notes = el('p', 'skill-notes');
+                notes.append(el('strong', '', 'v' + latest.version + ' เปลี่ยนอะไร: '), document.createTextNode(latest.notes));
+                card.append(notes);
+            }
             const actions = el('div', 'skill-actions');
-            actions.append(copyButton('คำสั่งให้ Claude อัปเดต', installPrompt(s.name, latest.version, latest.version)), link(latest.link, 'ดาวน์โหลด zip (claude.ai)'));
+            actions.append(copyButton('คำสั่งให้ Claude อัปเดต', installPrompt(s.name, latest.version, latest.version)));
+            // Helper tools run scripts on the computer, so a claude.ai upload would not work.
+            if (!isTool) actions.append(link(latest.link, 'ดาวน์โหลด zip (claude.ai)'));
             card.append(actions);
         }
         (s.issues || []).forEach(i => card.append(el('p', 'drive-note', '⚠ ' + i)));
@@ -83,11 +118,21 @@
             const more = el('details', 'skill-history');
             more.append(el('summary', '', 'เวอร์ชันก่อนหน้า (' + (s.versions.length - 1) + ')'));
             const list = el('ol', 'skill-versions');
+            const pics = [];
             s.versions.slice(1).forEach(v => {
                 const li = el('li');
-                li.append(el('strong', '', 'v' + v.version), document.createTextNode(' · ' + (v.author || '—') + ' · ' + thaiDate(v.published_at) + (v.notes ? ' — ' + v.notes : '') + ' '));
-                li.append(link(v.link, 'zip'), document.createTextNode(' '), copyButton('ย้อนไปเวอร์ชันนี้', installPrompt(s.name, v.version, latest.version)));
+                const text = el('div', 'skill-version-text');
+                text.append(el('strong', '', 'v' + v.version), document.createTextNode(' · ' + (v.author || '—') + ' · ' + thaiDate(v.published_at) + (v.notes ? ' — ' + v.notes : '') + ' '));
+                if (!isTool) text.append(link(v.link, 'zip'), document.createTextNode(' '));
+                text.append(copyButton('ย้อนไปเวอร์ชันนี้', installPrompt(s.name, v.version, latest.version)));
+                li.append(text);
+                if (v.has_image) pics.push([li, v]);
                 list.append(li);
+            });
+            // Older pictures load only when the history is opened, side by side with their version.
+            more.addEventListener('toggle', () => {
+                if (!more.open) return;
+                pics.splice(0).forEach(([li, v]) => li.prepend(picture(s.name, v, 'skill-thumb')));
             });
             more.append(list);
             card.append(more);

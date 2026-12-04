@@ -207,24 +207,60 @@ function driveClient(deps: Deps, token: string) {
 // ---- Skill library: WORK 🎬 > 4.คลังสกิล > <skill>/<skill>_v<N>.zip + .json (written by tools/skillhub/skillhub.ps1) ----
 export const SKILLS_FOLDER_NAME = '4.คลังสกิล';
 const clip = (v: unknown, n: number) => (typeof v === 'string' ? v.slice(0, n) : '');
+const SKILL_NAME = /^[a-z0-9][a-z0-9-]{0,63}$/;
+export const SKILL_IMAGE_MAX = 1_500_000;
+const IMAGE_MIME: Record<string, string> = { jpg: 'image/jpeg', jpeg: 'image/jpeg', png: 'image/png', webp: 'image/webp' };
+// The preview picture of one version: "<skill>_v<N>.jpg|png|webp", next to its zip.
+const imageName = (skill: string, n: number) => new RegExp('^' + skill + '_v' + n + '\\.(jpg|jpeg|png|webp)$');
+
+async function findHub(c: ReturnType<typeof driveClient>, deps: Deps) {
+  const fixed = deps.env('DRIVE_SKILLS_FOLDER_ID') || '';
+  if (/^[A-Za-z0-9_-]{10,200}$/.test(fixed)) return { id: fixed, count: 1 };
+  const found = (await c.list(`name contains '${SKILLS_FOLDER_NAME}' and mimeType = '${FOLDER}' and trashed = false`))
+    .filter(f => f.name.normalize('NFC').trim() === SKILLS_FOLDER_NAME);
+  return { id: found.length === 1 ? found[0].id : '', count: found.length };
+}
+
+export async function skillImage(deps: Deps, now: number, skill: unknown, version: unknown) {
+  const sa = deps.env('GOOGLE_SERVICE_ACCOUNT_JSON');
+  if (!sa) return { ok: false, error: 'ยังไม่ได้ตั้งค่า GOOGLE_SERVICE_ACCOUNT_JSON ใน Supabase' };
+  if (typeof skill !== 'string' || !SKILL_NAME.test(skill) || !Number.isInteger(version) || (version as number) < 1 || (version as number) > 99999) return { ok: false, error: 'คำขอไม่ถูกต้อง' };
+  try {
+    const c = driveClient(deps, await googleToken(deps, sa, now));
+    const hub = await findHub(c, deps);
+    if (!hub.id) return { ok: false, error: 'ไม่เจอแฟ้มคลังสกิล' };
+    const dir = (await c.children(hub.id)).find(f => f.mimeType === FOLDER && f.name === skill);
+    if (!dir) return { ok: false, error: 'ไม่เจอสกิลนี้' };
+    const re = imageName(skill, version as number);
+    const img = (await c.children(dir.id)).find(f => re.test(f.name));
+    if (!img) return { ok: false, error: 'เวอร์ชันนี้ไม่มีภาพ' };
+    if (Number(img.size || 0) > SKILL_IMAGE_MAX) return { ok: false, error: 'ภาพใหญ่เกินไป' };
+    const bytes = new Uint8Array(await (await c.drive(`${DRIVE}/${img.id}?alt=media`)).arrayBuffer());
+    if (bytes.length > SKILL_IMAGE_MAX) return { ok: false, error: 'ภาพใหญ่เกินไป' };
+    let bin = '';
+    for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+    return { ok: true, mime: IMAGE_MIME[img.name.split('.').pop()!.toLowerCase()], data: btoa(bin) };
+  } catch (e) {
+    return { ok: false, error: e instanceof Error && e.name !== 'TimeoutError' ? e.message : 'Google Drive ไม่ตอบกลับภายในเวลา' };
+  }
+}
+
 export async function listSkills(deps: Deps, now: number) {
   const sa = deps.env('GOOGLE_SERVICE_ACCOUNT_JSON');
   if (!sa) return { ok: false, error: 'ยังไม่ได้ตั้งค่า GOOGLE_SERVICE_ACCOUNT_JSON ใน Supabase' };
   try {
-    const { drive, list, children } = driveClient(deps, await googleToken(deps, sa, now));
-    let hubId = deps.env('DRIVE_SKILLS_FOLDER_ID') || '';
-    if (!/^[A-Za-z0-9_-]{10,200}$/.test(hubId)) {
-      const found = (await list(`name contains '${SKILLS_FOLDER_NAME}' and mimeType = '${FOLDER}' and trashed = false`))
-        .filter(f => f.name.normalize('NFC').trim() === SKILLS_FOLDER_NAME);
-      if (found.length !== 1) return { ok: true, shared: false, ambiguous: found.length > 1, skills: [] };
-      hubId = found[0].id;
-    }
+    const c = driveClient(deps, await googleToken(deps, sa, now));
+    const { drive, children } = c;
+    const hub = await findHub(c, deps);
+    if (!hub.id) return { ok: true, shared: false, ambiguous: hub.count > 1, skills: [] };
+    const hubId = hub.id;
     const skills = [];
-    for (const dir of (await children(hubId)).filter(f => f.mimeType === FOLDER && /^[a-z0-9][a-z0-9-]{0,63}$/.test(f.name)).slice(0, 50)) {
+    for (const dir of (await children(hubId)).filter(f => f.mimeType === FOLDER && SKILL_NAME.test(f.name)).slice(0, 50)) {
       const files = await children(dir.id);
       const zips = new Map(files.filter(f => f.name.endsWith('.zip')).map(f => [f.name, f]));
       const issues: string[] = [];
-      const versions: { version: number; based_on: number | null; author: string; notes: string; published_at: string; file_count: number | null; size: number; link: string }[] = [];
+      let info = { title: '', about: '', kind: 'work' };
+      const versions: { version: number; based_on: number | null; author: string; notes: string; published_at: string; file_count: number | null; size: number; link: string; has_image: boolean }[] = [];
       const re = new RegExp('^' + dir.name + '_v(\\d{1,5})\\.json$');
       const jsons = files.filter(f => re.test(f.name)).sort((a, b) => Number(b.name.match(re)![1]) - Number(a.name.match(re)![1])).slice(0, 40);
       for (const j of jsons) {
@@ -233,16 +269,20 @@ export async function listSkills(deps: Deps, now: number) {
         if (!zip) { issues.push('v' + n + ' ยังอัปโหลดไม่ครบ'); continue; }
         let m: any = {};
         if (Number(j.size || 0) < 50000) { try { m = await (await drive(`${DRIVE}/${j.id}?alt=media`)).json(); } catch { /* listed without details */ } }
+        const img = imageName(dir.name, n);
         versions.push({ version: n, based_on: Number.isInteger(m.based_on) ? m.based_on : null, author: clip(m.author, 60), notes: clip(m.notes, 500),
           published_at: clip(m.published_at, 30), file_count: Number.isInteger(m.file_count) ? m.file_count : null, size: Number(zip.size || 0),
-          link: driveLink(zip) });
+          link: driveLink(zip), has_image: files.some(f => img.test(f.name) && Number(f.size || 0) <= SKILL_IMAGE_MAX) });
+        // Thai name/description come from the newest version that has them.
+        if (!info.title && clip(m.title, 80)) info = { title: clip(m.title, 80), about: clip(m.about, 600), kind: m.kind === 'tool' ? 'tool' : 'work' };
       }
       // Two people saving the same version through Drive leaves copies like "x_v4 (1).zip".
       if (files.some(f => / \(\d+\)\.(zip|json)$/.test(f.name))) issues.push('มีไฟล์ซ้ำ (ส่งพร้อมกัน 2 คน) ให้คนส่งทีหลังรวมงานแล้วส่งใหม่');
       versions.forEach((v, i) => { const prev = versions[i + 1]; if (prev && v.based_on !== null && v.based_on !== prev.version) issues.push('v' + v.version + ' แก้ต่อจาก v' + v.based_on + ' ไม่ใช่ v' + prev.version); });
-      skills.push({ name: dir.name, folder: driveLink(dir), versions, issues });
+      skills.push({ name: dir.name, ...info, folder: driveLink(dir), versions, issues });
     }
-    skills.sort((a, b) => a.name.localeCompare(b.name));
+    // Work skills first, helper tools last.
+    skills.sort((a, b) => (a.kind === b.kind ? 0 : a.kind === 'tool' ? 1 : -1) || a.name.localeCompare(b.name));
     return { ok: true, shared: true, skills };
   } catch (e) {
     return { ok: false, error: e instanceof Error && e.name !== 'TimeoutError' ? e.message : 'Google Drive ไม่ตอบกลับภายในเวลา' };
@@ -265,6 +305,7 @@ export function createHandler(deps: Deps) {
     try { input = await request.json(); } catch { return reply({ code: 'INVALID_REQUEST' }, 400); }
     const now = deps.now ? deps.now() : Date.now();
     if (input?.action === 'skills') return reply(await listSkills(deps, now));
+    if (input?.action === 'skill-image') return reply(await skillImage(deps, now, input.skill, input.version));
     if (input?.action !== 'sync') return reply({ code: 'INVALID_REQUEST' }, 400);
 
     async function api(path: string, method = 'GET', body?: unknown, extra: Record<string, string> = {}) {

@@ -10,7 +10,11 @@
 คำสั่ง (เรียกด้วย powershell -ExecutionPolicy Bypass -File skillhub.ps1 <คำสั่ง> ...):
   status                          สกิลในคลังกับในเครื่อง ตรงกันไหม มีเวอร์ชันใหม่ไหม
   check <สกิล>                    ตรวจสกิลในเครื่องก่อนส่ง
-  publish <สกิล> -Notes "..." -Author "ชื่อ"   ส่งเป็นเวอร์ชันใหม่ (ต้องแก้ต่อจากเวอร์ชันล่าสุด)
+  changes <สกิล>                  ไฟล์ไหนเพิ่ม/แก้/ลบ เทียบกับเวอร์ชันที่ติดตั้งไว้ (ให้ Claude สรุปว่าแก้อะไร)
+  preview <สกิล>                  ภาพประกอบที่จะแนบไปกับเวอร์ชันใหม่ (จาก -Image หรือปกเรื่องล่าสุด)
+  publish <สกิล> -Notes "..." [-Author "ชื่อ"] [-Image ภาพ | -NoImage]
+                                  ส่งเป็นเวอร์ชันใหม่ (ต้องแก้ต่อจากเวอร์ชันล่าสุด) ชื่อคนส่งจำไว้หลังส่งครั้งแรก
+  HUB-INFO.json ในแฟ้มสกิล: ชื่อ/คำอธิบายภาษาไทยที่แสดงบนเว็บ ประเภท (work/tool) และ preview = "latest-story-cover"
   install <สกิล> [-Version N] [-Force]        ติดตั้ง (สำรองของเดิมไว้ก่อนเสมอ ถ้าพังจะคืนของเดิม)
   prepare-merge <สกิล>            เตรียมแฟ้มให้ Claude รวมงานในเครื่องกับเวอร์ชันล่าสุด
   mark-merged <สกิล>              บอกว่ารวมกับเวอร์ชันล่าสุดแล้ว พร้อมส่ง
@@ -18,16 +22,19 @@
 #>
 [CmdletBinding()]
 param(
-    [Parameter(Position = 0)][ValidateSet('status', 'check', 'publish', 'install', 'prepare-merge', 'mark-merged')][string]$Command = 'status',
+    [Parameter(Position = 0)][ValidateSet('status', 'check', 'changes', 'preview', 'publish', 'install', 'prepare-merge', 'mark-merged')][string]$Command = 'status',
     [Parameter(Position = 1)][string]$Skill = '',
     [int]$Version = 0,
     [string]$Notes = '',
     [string]$Author = $env:TEAMFLOW_NAME,
+    [string]$Image = '',
+    [switch]$NoImage,
     [switch]$Force,
     [switch]$Json,
     [string]$HubRoot = $env:TEAMFLOW_SKILL_HUB,
     [string]$SkillsRoot = (Join-Path $env:USERPROFILE '.claude\skills'),
-    [string]$BackupRoot = (Join-Path $env:USERPROFILE '.claude\skill-backups')
+    [string]$BackupRoot = (Join-Path $env:USERPROFILE '.claude\skill-backups'),
+    [string]$ConfigPath = (Join-Path $env:USERPROFILE '.claude\skillhub-config.json')
 )
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version 2
@@ -35,6 +42,8 @@ Add-Type -AssemblyName System.IO.Compression, System.IO.Compression.FileSystem
 
 $HubName = '4.คลังสกิล'
 $ManifestName = 'SKILL-VERSION.json'
+$InfoName = 'HUB-INFO.json'
+$StoryFolderName = '1.การ์ตูนเรื่องสั้น AI'
 $MaxBytes = 25MB
 $MaxFiles = 600
 $KeepBackups = 5
@@ -207,6 +216,68 @@ function Expand-Version($entry, [string]$name) {
     return $dir
 }
 
+# HUB-INFO.json in a skill folder: Thai name/description for the web page, and where its preview picture comes from.
+#   { "title": "...", "about": "...", "kind": "work" | "tool", "preview": "latest-story-cover" }
+function Get-HubInfo([string]$dir) {
+    $i = Read-Json (Join-Path $dir $InfoName)
+    return [pscustomobject]@{
+        title = ([string](Prop $i 'title' '')).Trim(); about = ([string](Prop $i 'about' '')).Trim()
+        kind = $(if ((Prop $i 'kind' '') -eq 'tool') { 'tool' } else { 'work' }); preview = [string](Prop $i 'preview' '')
+    }
+}
+
+# Newest story cover in "1.การ์ตูนเรื่องสั้น AI" (next to the hub in WORK 🎬), also inside its "ลงแล้ว" folder.
+function Find-LatestCover([string]$hub) {
+    $parent = Split-Path $hub -Parent
+    $stories = Get-ChildItem -LiteralPath $parent -Directory -ErrorAction SilentlyContinue | Where-Object { $_.Name.Trim() -like "$StoryFolderName*" } | Select-Object -First 1
+    if (-not $stories) { return $null }
+    $dirs = @(Get-ChildItem -LiteralPath $stories.FullName -Directory -ErrorAction SilentlyContinue)
+    foreach ($p in @($dirs | Where-Object { $_.Name -match 'ลง(แ|เเ)ล้ว' })) { $dirs += @(Get-ChildItem -LiteralPath $p.FullName -Directory -ErrorAction SilentlyContinue) }
+    $best = $null; $bestNo = -1
+    foreach ($d in $dirs) {
+        $m = [regex]::Match($d.Name, '^\s*(\d+)\s*\.')
+        if (-not $m.Success -or [int]$m.Groups[1].Value -eq 0 -or [int]$m.Groups[1].Value -le $bestNo) { continue }
+        $pics = @(Get-ChildItem -LiteralPath $d.FullName -File -ErrorAction SilentlyContinue | Where-Object { $_.Extension -match '^\.(png|jpe?g)$' -and $_.Name -like 'ปก*' })
+        $pick = @($pics | Where-Object { $_.Name -like '*YouTube*' }) + $pics | Select-Object -First 1
+        if ($pick) { $best = $pick; $bestNo = [int]$m.Groups[1].Value }
+    }
+    return $best
+}
+
+# A web-sized JPEG copy of the picture (max 1280 px wide), so the page loads fast.
+function Save-Preview([string]$src, [string]$dest) {
+    Add-Type -AssemblyName System.Drawing
+    $img = [Drawing.Image]::FromFile($src)
+    try {
+        $scale = [math]::Min(1.0, 1280.0 / [math]::Max($img.Width, 1))
+        $w = [int][math]::Max(1, [math]::Round($img.Width * $scale)); $h = [int][math]::Max(1, [math]::Round($img.Height * $scale))
+        $bmp = New-Object Drawing.Bitmap $w, $h
+        try {
+            $g = [Drawing.Graphics]::FromImage($bmp)
+            $g.InterpolationMode = [Drawing.Drawing2D.InterpolationMode]::HighQualityBicubic
+            $g.Clear([Drawing.Color]::Black); $g.DrawImage($img, 0, 0, $w, $h); $g.Dispose()
+            $codec = [Drawing.Imaging.ImageCodecInfo]::GetImageEncoders() | Where-Object { $_.MimeType -eq 'image/jpeg' }
+            $q = New-Object Drawing.Imaging.EncoderParameters 1
+            $q.Param[0] = New-Object Drawing.Imaging.EncoderParameter ([Drawing.Imaging.Encoder]::Quality), ([long]82)
+            $bmp.Save($dest, $codec, $q)
+        } finally { $bmp.Dispose() }
+    } finally { $img.Dispose() }
+    if ((Get-Item -LiteralPath $dest).Length -gt 1.4MB) { Remove-Item -LiteralPath $dest -Force; throw 'ภาพใหญ่เกินไปหลังย่อแล้ว' }
+}
+
+function Resolve-PreviewSource([string]$hub, $info) {
+    if ($NoImage) { return $null }
+    if ($Image) {
+        if (-not (Test-Path -LiteralPath $Image -PathType Leaf)) { Fail 1 ('ไม่เจอไฟล์ภาพ ' + $Image) }
+        if ([IO.Path]::GetExtension($Image) -notmatch '^\.(png|jpe?g|bmp)$') { Fail 1 'ภาพต้องเป็น .png หรือ .jpg' }
+        return (Resolve-Path -LiteralPath $Image).ProviderPath
+    }
+    if ($info.preview -eq 'latest-story-cover') { $c = Find-LatestCover $hub; if ($c) { return $c.FullName } }
+    return $null
+}
+
+function Get-Config { $c = Read-Json $ConfigPath; if ($c) { return $c } return [pscustomobject]@{} }
+
 function Copy-SkillFiles([string]$from, [string]$to) {
     New-Item -ItemType Directory -Path $to -Force | Out-Null
     $files = Get-SkillFiles $from
@@ -232,6 +303,44 @@ switch ($Command) {
         $Script:Out.problems = @($problems)
         if ($problems.Count) { Fail 1 ('สกิลยังส่งไม่ได้: ' + ($problems -join ' | ')) @{ problems = @($problems) } }
         Say ('ตรวจแล้ว ' + $Skill + ' พร้อมส่ง') 'Green'
+        Finish 0
+    }
+
+    'changes' {
+        # What this computer changed since the version it installed: lets Claude write the notes for the user.
+        $local = Get-LocalState $Skill
+        if (-not $local.Installed) { Fail 1 ('ไม่มีสกิล ' + $Skill + ' ในเครื่อง (' + $local.Dir + ')') }
+        $Script:Out.local_version = $local.Version; $Script:Out.modified = $local.Modified
+        $mine = @{}; foreach ($f in (Get-SkillFiles $local.Dir)) { $mine[$f.Rel] = (Get-FileHash -LiteralPath $f.Full -Algorithm SHA256).Hash }
+        $base = @{}
+        $hub = Find-Hub
+        $versions = Get-HubVersions $hub $Skill
+        $entry = $versions | Where-Object { $_.Version -eq $local.Version } | Select-Object -First 1
+        $baseDir = ''
+        if ($entry) {
+            $baseDir = Expand-Version $entry $Skill
+            foreach ($f in (Get-SkillFiles $baseDir)) { $base[$f.Rel] = (Get-FileHash -LiteralPath $f.Full -Algorithm SHA256).Hash }
+            $Script:Out.base_dir = $baseDir
+        }
+        $Script:Out.added = @($mine.Keys | Where-Object { -not $base.ContainsKey($_) } | Sort-Object)
+        $Script:Out.changed = @($mine.Keys | Where-Object { $base.ContainsKey($_) -and $base[$_] -ne $mine[$_] } | Sort-Object)
+        $Script:Out.removed = @($base.Keys | Where-Object { -not $mine.ContainsKey($_) } | Sort-Object)
+        $Script:Out.skill_dir = $local.Dir
+        Say ($Skill + ' เครื่องนี้แก้จาก v' + $local.Version + ': เพิ่ม ' + $Script:Out.added.Count + ' แก้ ' + $Script:Out.changed.Count + ' ลบ ' + $Script:Out.removed.Count + ' ไฟล์')
+        foreach ($k in 'added', 'changed', 'removed') { foreach ($r in $Script:Out[$k]) { Say ('  ' + @{ added = '+'; changed = '~'; removed = '-' }[$k] + ' ' + $r) } }
+        if ($baseDir) { Say ('ของเดิม (v' + $local.Version + ') แตกไว้ที่ ' + $baseDir + ' ไว้เทียบ ลบได้เมื่อดูเสร็จ') }
+        Finish 0
+    }
+
+    'preview' {
+        # The picture publish would attach, so the user can see it first.
+        $hub = Find-Hub
+        $local = Get-LocalState $Skill
+        if (-not $local.Installed) { Fail 1 ('ไม่มีสกิล ' + $Skill + ' ในเครื่อง') }
+        $info = Get-HubInfo $local.Dir
+        $src = Resolve-PreviewSource $hub $info
+        $Script:Out.title = $info.title; $Script:Out.kind = $info.kind; $Script:Out.image = $src
+        if ($src) { Say ('ภาพที่จะแนบ: ' + $src) } else { Say 'ไม่มีภาพแนบ (ใส่ -Image "ไฟล์ภาพ" ได้)' }
         Finish 0
     }
 
@@ -263,7 +372,8 @@ switch ($Command) {
 
     'publish' {
         $hub = Find-Hub
-        if (-not $Author) { Fail 1 'ใส่ชื่อคนส่งด้วย -Author "ชื่อ" (หรือตั้งตัวแปร TEAMFLOW_NAME)' }
+        if (-not $Author) { $Author = [string](Prop (Get-Config) 'author' '') }
+        if (-not $Author) { Fail 1 'ใส่ชื่อคนส่งด้วย -Author "ชื่อ" (ครั้งแรกครั้งเดียว เครื่องจะจำไว้)' }
         if (-not $Notes) { Fail 1 'ใส่ว่าแก้อะไรด้วย -Notes "..."' }
         $local = Get-LocalState $Skill
         if (-not $local.Installed) { Fail 1 ('ไม่มีสกิล ' + $Skill + ' ในเครื่อง (' + $local.Dir + ')') }
@@ -292,18 +402,30 @@ switch ($Command) {
 
         $files = Get-SkillFiles $local.Dir
         $size = 0; foreach ($f in $files) { $size += $f.Length }
+        $info = Get-HubInfo $local.Dir
+        $imgSrc = Resolve-PreviewSource $hub $info
         $manifest = [ordered]@{ skill = $Skill; version = $new; based_on = $latestVer; author = $Author.Trim(); notes = $Notes.Trim();
             published_at = (Get-Date).ToUniversalTime().ToString('yyyy-MM-ddTHH:mm:ssZ'); hash = $local.Hash; file_count = $files.Count; size = $size }
+        if ($info.title) { $manifest.title = $info.title; $manifest.about = $info.about; $manifest.kind = $info.kind }
         $stage = New-TempDir 'publish'
         try {
             Copy-SkillFiles $local.Dir (Join-Path $stage $Skill)
             Write-Json (Join-Path (Join-Path $stage $Skill) $ManifestName) $manifest
             $tmpZip = Join-Path ([IO.Path]::GetTempPath()) ('skillhub-' + [guid]::NewGuid().ToString('N') + '.zip')
             [IO.Compression.ZipFile]::CreateFromDirectory((Join-Path $stage $Skill), $tmpZip, [IO.Compression.CompressionLevel]::Optimal, $true)
+            if ($imgSrc) {
+                $tmpImg = Join-Path $stage 'preview.jpg'
+                try { Save-Preview $imgSrc $tmpImg } catch { Fail 1 ('ทำภาพประกอบไม่ได้: ' + $_.Exception.Message + ' (ส่งโดยไม่มีภาพได้ด้วย -NoImage)') }
+            }
             # The zip goes in first under a temporary name; the .json appears last, so a half-copied version is never listed.
             Copy-Item -LiteralPath $tmpZip -Destination ($zipPath + '.partial') -Force
             Move-Item -LiteralPath ($zipPath + '.partial') -Destination $zipPath
             $manifest.zip_bytes = (Get-Item -LiteralPath $zipPath).Length
+            if ($imgSrc) {
+                $imgName = $Skill + '_v' + $new + '.jpg'
+                Copy-Item -LiteralPath $tmpImg -Destination (Join-Path $dir $imgName) -Force
+                $manifest.image = $imgName; $manifest.image_from = Split-Path $imgSrc -Leaf
+            }
             Write-Json $jsonPath $manifest
             Remove-Item -LiteralPath $tmpZip -Force
         } finally { Remove-Item -LiteralPath $stage -Recurse -Force -ErrorAction SilentlyContinue }
@@ -312,8 +434,10 @@ switch ($Command) {
         if ($Skill -eq 'teamflow-skill-hub' -and (Test-Path -LiteralPath (Join-Path $local.Dir 'skillhub.ps1'))) {
             Copy-Item -LiteralPath (Join-Path $local.Dir 'skillhub.ps1') -Destination (Join-Path $hub 'skillhub.ps1') -Force
         }
-        $Script:Out.version = $new; $Script:Out.based_on = $latestVer; $Script:Out.zip = $zipPath
-        Say ('ส่ง ' + $Skill + ' v' + $new + ' ขึ้นคลังแล้ว (แก้ต่อจาก v' + $latestVer + ') โปรแกรม Google Drive จะอัปโหลดให้เอง') 'Green'
+        # Remember who sends from this computer, so next time nobody has to type it.
+        try { Write-Json $ConfigPath ([ordered]@{ author = $Author.Trim() }) } catch { }
+        $Script:Out.version = $new; $Script:Out.based_on = $latestVer; $Script:Out.zip = $zipPath; $Script:Out.image = Prop ([pscustomobject]$manifest) 'image' ''
+        Say ('ส่ง ' + $Skill + ' v' + $new + ' ขึ้นคลังแล้ว (แก้ต่อจาก v' + $latestVer + ')' + $(if ($imgSrc) { ' พร้อมภาพประกอบ' } else { '' }) + ' โปรแกรม Google Drive จะอัปโหลดให้เอง') 'Green'
         Finish 0
     }
 
