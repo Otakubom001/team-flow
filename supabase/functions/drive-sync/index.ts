@@ -2,8 +2,12 @@
 // - แฟ้มเรื่องชื่อ "<เลข>.<ชื่อเรื่อง>" (ไม่นับ "0.ลงแล้ว") ที่มีไฟล์ครบ 8 ไฟล์:
 //   คลิปแนวตั้งตอนที่ 1–3, คลิปรวมแนวนอน, ปกแนวตั้งตอนที่ 1–3, ปก YouTube
 //   (อยู่ในแฟ้มเรื่องเลย หรือในแฟ้มย่อยชั้นเดียว เช่น Render / ปก ก็ได้)
-// - สร้างงาน "🎦 <ชื่อเรื่อง> ตอนที่ 1..3" และ "🎦 <ชื่อเรื่อง> ตอนที่ 1-3 แนวนอน" สถานะพร้อมโพสต์
+//   หรือเรื่องเดียวจบ 4 ไฟล์: คลิปแนวตั้ง, คลิปแนวนอน, ปกแนวตั้ง, ปก YouTube
+// - สร้างงาน "🎦 <ชื่อเรื่อง> ตอนที่ 1..3" และ "🎦 <ชื่อเรื่อง> ตอนที่ 1-3 แนวนอน"
+//   (เรื่องเดียวจบ: "🎦 <ชื่อเรื่อง> แนวตั้ง" และ "🎦 <ชื่อเรื่อง> แนวนอน") สถานะพร้อมโพสต์
 //   พร้อมลิงก์ไฟล์ใน Drive และข้อความจากเอกสารคำโพสต์/แชปเตอร์ในแฟ้ม (ถ้ามี)
+// - ถ้าในอีนิลมีงานชื่อตรงกับงานที่จะสร้างอยู่แล้ว (เช่นสร้างไว้จากกระดานไอเดีย) จะเติมลิงก์ลงงานนั้นแทน
+//   โดยไม่แก้ชื่อ สถานะ หรือวันโพสต์ของงานนั้น
 // - ไม่สร้างซ้ำ: จำแฟ้มที่จัดการแล้วใน drive_imports และข้ามเรื่องที่มีงานชื่อนี้ในอีนิลอยู่แล้ว
 // - อ่าน Drive ด้วย service account แบบอ่านอย่างเดียว (secret GOOGLE_SERVICE_ACCOUNT_JSON)
 //   เห็นเฉพาะแฟ้มที่แชร์ให้บัญชีนั้น ไม่แก้ ไม่ลบ ไม่ย้ายไฟล์ใน Drive
@@ -14,6 +18,8 @@ export type DriveFile = { id: string; name: string; mimeType: string; webViewLin
 export type Parts = {
   episodes: Record<number, DriveFile>; horizontal?: DriveFile;
   covers: Record<number, DriveFile>; youtubeCover?: DriveFile; notes: DriveFile[];
+  // One-part story: a vertical clip and cover without an episode number.
+  single?: DriveFile; singleCover?: DriveFile;
 };
 
 const STUDIO = 'enil';
@@ -50,18 +56,30 @@ export function classifyFiles(files: DriveFile[]): Parts {
       if (WIDE.test(name)) { parts.horizontal ??= f; continue; }
       const ep = episodeOf(name);
       if (ep && !parts.episodes[ep]) parts.episodes[ep] = f;
+      else if (!ep) parts.single ??= f;
     } else if (isImage(f)) {
       if (/youtube|แนวนอน/i.test(name)) { parts.youtubeCover ??= f; continue; }
       const ep = episodeOf(name);
       if (ep && !parts.covers[ep]) parts.covers[ep] = f;
+      else if (!ep && /^ปก/.test(name)) parts.singleCover ??= f;
     } else if ((f.mimeType === GDOC || f.mimeType === 'text/plain') && /คำโพส|แชปเตอร์|chapter|caption/i.test(name)) {
       if (parts.notes.length < 2) parts.notes.push(f);
     }
   }
   return parts;
 }
+// A folder with no numbered episode but a plain vertical clip is a one-part story.
+export function isSingle(p: Parts): boolean {
+  return !Object.keys(p.episodes).length && !Object.keys(p.covers).length && !!p.single;
+}
 export function missingParts(p: Parts): string[] {
   const missing: string[] = [];
+  if (isSingle(p)) {
+    if (!p.horizontal) missing.push('คลิปแนวนอน');
+    if (!p.singleCover) missing.push('ปกแนวตั้ง');
+    if (!p.youtubeCover) missing.push('ปก YouTube');
+    return missing;
+  }
   for (const n of [1, 2, 3]) if (!p.episodes[n]) missing.push('คลิปตอนที่ ' + n);
   if (!p.horizontal) missing.push('คลิปรวมแนวนอน');
   for (const n of [1, 2, 3]) if (!p.covers[n]) missing.push('ปกตอนที่ ' + n);
@@ -99,12 +117,20 @@ function textBlock(text: string): string {
 export function newId(now: number): string {
   return now.toString(36) + crypto.getRandomValues(new Uint32Array(1))[0].toString(36).slice(0, 5).padStart(5, '0');
 }
+// Titles of the tasks a folder becomes (works for incomplete folders too).
+export function storyTitles(title: string, p: Parts): string[] {
+  return isSingle(p) ? ['🎦 ' + title + ' แนวตั้ง', '🎦 ' + title + ' แนวนอน']
+    : [1, 2, 3].map(n => '🎦 ' + title + ' ตอนที่ ' + n).concat('🎦 ' + title + ' ตอนที่ 1-3 แนวนอน');
+}
 // The four stories the team usually creates by hand for a 3-episode series.
 export function buildStories(folder: DriveFile, title: string, p: Parts, notes: string, now: number) {
   const head = '<p>เพิ่มอัตโนมัติจาก Google Drive · แฟ้ม <a href="' + escapeHtml(driveLink(folder)) + '" target="_blank" rel="noopener noreferrer">' + escapeHtml(folder.name) + '</a></p>';
   const extra = notes ? '<p><strong>จากเอกสารในแฟ้ม</strong></p>' + textBlock(notes) : '';
-  const rows = [1, 2, 3].map(n => ({ title: '🎦 ' + title + ' ตอนที่ ' + n, body: head + fileLine('คลิป', p.episodes[n]) + fileLine('ปก', p.covers[n]) + extra }));
-  rows.push({ title: '🎦 ' + title + ' ตอนที่ 1-3 แนวนอน', body: head + fileLine('คลิปรวม', p.horizontal!) + fileLine('ปก YouTube', p.youtubeCover!) + extra });
+  const rows = isSingle(p)
+    ? [{ title: '🎦 ' + title + ' แนวตั้ง', body: head + fileLine('คลิป', p.single!) + fileLine('ปก', p.singleCover!) + extra }]
+    : [1, 2, 3].map(n => ({ title: '🎦 ' + title + ' ตอนที่ ' + n, body: head + fileLine('คลิป', p.episodes[n]) + fileLine('ปก', p.covers[n]) + extra }));
+  rows.push({ title: '🎦 ' + title + (isSingle(p) ? ' แนวนอน' : ' ตอนที่ 1-3 แนวนอน'),
+    body: head + fileLine(isSingle(p) ? 'คลิปแนวนอน' : 'คลิปรวม', p.horizontal!) + fileLine('ปก YouTube', p.youtubeCover!) + extra });
   return rows.map((r, i) => {
     const at = new Date(now + i).toISOString(); // keeps ตอนที่ 1–3 then แนวนอน in order
     return { id: newId(now + i), title: r.title.slice(0, 300), content: r.body, assigned_to: '', status: 'ready', post_date: null,
@@ -216,7 +242,10 @@ export function createHandler(deps: Deps) {
         rootId = found[0].id;
       }
       const done = new Set<string>((await rows('drive_imports?select=folder_id&limit=10000')).map((r: any) => r.folder_id));
-      const titles: string[] = (await rows(`contents?studio_id=eq.${STUDIO}&select=title&limit=10000`)).map((r: any) => String(r.title || ''));
+      const existing: { id: string; title: string }[] = (await rows(`contents?studio_id=eq.${STUDIO}&select=id,title&limit=10000`))
+        .map((r: any) => ({ id: String(r.id), title: String(r.title || '') }));
+      const titles = existing.map(e => e.title);
+      const exactMatch = (title: string) => existing.find(e => normalizeTitle(e.title) === normalizeTitle(title));
       const folders = (await children(rootId)).filter(f => f.mimeType === FOLDER && parseStoryFolder(f.name) && /^[A-Za-z0-9_-]{10,200}$/.test(f.id))
         .sort((a, b) => parseStoryFolder(a.name)!.number - parseStoryFolder(b.name)!.number);
 
@@ -224,12 +253,6 @@ export function createHandler(deps: Deps) {
         if (done.has(folder.id)) continue;
         const story = parseStoryFolder(folder.name)!;
         const record = { folder_id: folder.id, studio_id: STUDIO, folder_name: folder.name.slice(0, 300), series_title: story.title };
-        // Stories the team already added by hand (in any format) are remembered and never listed again.
-        if (alreadyInWeb(story.title, titles)) {
-          await api('drive_imports?on_conflict=folder_id', 'POST', { ...record, status: 'already_in_web' }, { Prefer: 'resolution=ignore-duplicates,return=minimal' });
-          summary.push({ folder: folder.name, state: 'already_in_web' });
-          continue;
-        }
         const top = await children(folder.id);
         const files: DriveFile[] = top.filter(f => f.mimeType !== FOLDER);
         for (const sub of top.filter(f => f.mimeType === FOLDER).slice(0, 10)) {
@@ -237,6 +260,14 @@ export function createHandler(deps: Deps) {
         }
         const parts = classifyFiles(files);
         const missing = missingParts(parts);
+        // A task with exactly the title we would create (e.g. made from the idea board) gets the links when the files are ready.
+        const fillsTask = storyTitles(story.title, parts).some(t => exactMatch(t));
+        if (!fillsTask && alreadyInWeb(story.title, titles)) {
+          // Stories the team already added by hand (in any format) are remembered and never listed again.
+          await api('drive_imports?on_conflict=folder_id', 'POST', { ...record, status: 'already_in_web' }, { Prefer: 'resolution=ignore-duplicates,return=minimal' });
+          summary.push({ folder: folder.name, state: 'already_in_web' });
+          continue;
+        }
         if (missing.length) { summary.push({ folder: folder.name, state: 'incomplete', missing }); continue; }
         // Claim the folder first so a scheduled run and a skill run can't both create it.
         const claim = await api('drive_imports?on_conflict=folder_id', 'POST', { ...record, status: 'importing' }, { Prefer: 'resolution=ignore-duplicates,return=representation' });
@@ -245,11 +276,29 @@ export function createHandler(deps: Deps) {
         try {
           const notes = (await Promise.all(parts.notes.map(noteText))).filter(Boolean).join('\n');
           const stories = buildStories(folder, story.title, parts, notes, now + imported * 10);
-          const created = await api('contents', 'POST', stories, { Prefer: 'return=representation' });
-          if (!created.ok) throw new Error('สร้างงานไม่สำเร็จ');
-          const ids = (await created.json()).map((r: any) => r.id);
+          const ids: string[] = [];
+          const toCreate = [];
+          for (const s of stories) {
+            const match = exactMatch(s.title);
+            if (!match) { toCreate.push(s); continue; }
+            // Add the links below what the task already has; title, status and post date stay as they are.
+            const [cur] = await rows(`contents?id=eq.${encodeURIComponent(match.id)}&select=content,updated_at`);
+            if (!cur) throw new Error('อ่านงานเดิมไม่สำเร็จ');
+            const old = String(cur.content || '');
+            if (!old.includes(driveLink(folder))) {
+              const filter = `contents?id=eq.${encodeURIComponent(match.id)}` + (cur.updated_at ? `&updated_at=eq.${encodeURIComponent(cur.updated_at)}` : '');
+              const patched = await api(filter, 'PATCH', { content: old + s.content, updated_at: new Date(now).toISOString() }, { Prefer: 'return=representation' });
+              if (!patched.ok || !(await patched.json()).length) throw new Error('เติมลิงก์ลงงานเดิมไม่สำเร็จ (งานถูกแก้พร้อมกัน) จะลองใหม่รอบหน้า');
+            }
+            ids.push(match.id);
+          }
+          if (toCreate.length) {
+            const created = await api('contents', 'POST', toCreate, { Prefer: 'return=representation' });
+            if (!created.ok) throw new Error('สร้างงานไม่สำเร็จ');
+            for (const r of await created.json()) { ids.push(r.id); existing.push({ id: r.id, title: r.title }); }
+          }
           await api(`drive_imports?folder_id=eq.${encodeURIComponent(folder.id)}`, 'PATCH', { status: 'imported', content_ids: ids, updated_at: new Date().toISOString() }, { Prefer: 'return=minimal' });
-          titles.push(...stories.map(s => s.title));
+          titles.push(...toCreate.map(s => s.title));
           imported++;
           summary.push({ folder: folder.name, state: 'imported' });
         } catch (e) {

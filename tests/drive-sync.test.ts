@@ -1,10 +1,10 @@
 // Run: deno test tests/drive-sync.test.ts
 import { assert, assertEquals, assertMatch } from 'jsr:@std/assert@1';
-import { alreadyInWeb, classifyFiles, createHandler, type DriveFile, missingParts, normalizeTitle, parseStoryFolder } from '../supabase/functions/drive-sync/index.ts';
+import { alreadyInWeb, classifyFiles, createHandler, type DriveFile, isSingle, missingParts, normalizeTitle, parseStoryFolder } from '../supabase/functions/drive-sync/index.ts';
 
 const file = (name: string, folder?: string): DriveFile => ({
   id: 'f' + Math.abs([...name].reduce((h, c) => (h * 31 + c.charCodeAt(0)) | 0, 7)).toString(36).padEnd(12, 'x'),
-  name, folder, mimeType: /\.mp4$/.test(name) ? 'video/mp4' : /\.png$/.test(name) ? 'image/png' : /\.gdoc$/.test(name) ? 'application/vnd.google-apps.document' : 'application/octet-stream',
+  name, folder, mimeType: /\.mp4$/.test(name) ? 'video/mp4' : /\.png$/.test(name) ? 'image/png' : /\.gdoc$/.test(name) ? 'application/vnd.google-apps.document' : /\.txt$/.test(name) ? 'text/plain' : 'application/octet-stream',
 });
 
 // File layouts copied from the real "1.การ์ตูนเรื่องสั้น AI" folders (names only).
@@ -21,6 +21,9 @@ const LAYOUTS: Record<string, DriveFile[]> = {
   '8.รถตู้เที่ยวสุดท้าย': [...['รถตู้ ตอนที่ 1.mp4', 'รถตู้ ตอนที่ 2.mp4', 'รถตู้ ตอนที่ 3.mp4', 'รถตู้ ตอนที่1-3.mp4'].map(n => file(n, 'Render')),
     ...['ปก_รถตู้เที่ยวสุดท้าย_YouTube.png', 'ปกแนวตั้ง_รถตู้เที่ยวสุดท้าย_ตอนที่1.png', 'ปกแนวตั้ง_รถตู้เที่ยวสุดท้าย_ตอนที่2.png', 'ปกแนวตั้ง_รถตู้เที่ยวสุดท้าย_ตอนที่3.png'].map(n => file(n, 'ปก'))],
   '10.ศพที่ 13': [file('ศพที่ 13 สมบูรณ์.mp4'), file('ปกศพที่ 13.png')],
+  '13.ซานตาคลอสตัวจริงไม่เคยมีกวางเรนเดียร์': ['ซานตาคลอสตัวจริงไม่เคยมีกวางเรนเดียร์_แนวนอน.mp4', 'ซานตาคลอสตัวจริงไม่เคยมีกวางเรนเดียร์_แนวตั้ง.mp4',
+    'ปก_ซานตาคลอสตัวจริงไม่เคยมีกวางเรนเดียร์_YouTube.png', 'ปกแนวตั้ง_ซานตาคลอสตัวจริงไม่เคยมีกวางเรนเดียร์.png',
+    'แชปเตอร์ YouTube - ซานตาคลอสตัวจริงไม่เคยมีกวางเรนเดียร์.txt'].map(n => file(n)),
   '4.ห้ามไลฟ์สดในห้อง13': ['ห้ามไลฟ์สดในห้อง13_ตอนที่1.mp4', 'ห้ามไลฟ์สดในห้อง13_ตอนที่2.mp4', 'ห้ามไลฟ์สดในห้อง13_ตอนที่3.mp4', 'ห้ามไลฟ์สดในห้อง13_รวม3ตอน_แนวนอน.mp4',
     'ห้ามไลฟ์สดในห้อง13 ตอนที่1-3 Youtube.mp4', 'ทดสอบการเดิน.mp4', 'ตัวละคร_ห้ามไลฟ์สดในห้อง13.jpg', 'ปก_ห้ามไลฟ์สดในห้อง13_YouTube.png',
     'ปกแนวตั้ง_ห้ามไลฟ์สดในห้อง13_ตอนที่1.png', 'ปกแนวตั้ง_ห้ามไลฟ์สดในห้อง13_ตอนที่2.png', 'ปกแนวตั้ง_ห้ามไลฟ์สดในห้อง13_ตอนที่3.png'].map(n => file(n)),
@@ -37,8 +40,14 @@ Deno.test('every real folder layout is recognised', () => {
   for (const name of ['12.ห้ามดับตะเกียงที่ท่าน้ำ', '11.ห้ามไขลานย้อนเวลา', '9.ไรเดอร์กะดึก', '8.รถตู้เที่ยวสุดท้าย', '4.ห้ามไลฟ์สดในห้อง13']) {
     assertEquals(missingParts(classifyFiles(LAYOUTS[name])), [], name);
   }
-  // One combined video and one cover: not a 3-episode series yet.
-  assertEquals(missingParts(classifyFiles(LAYOUTS['10.ศพที่ 13'])).length, 8);
+  // One long clip and one cover: a one-part story still missing its horizontal clip and YouTube cover.
+  assert(isSingle(classifyFiles(LAYOUTS['10.ศพที่ 13'])));
+  assertEquals(missingParts(classifyFiles(LAYOUTS['10.ศพที่ 13'])), ['คลิปแนวนอน', 'ปก YouTube']);
+  const santa = classifyFiles(LAYOUTS['13.ซานตาคลอสตัวจริงไม่เคยมีกวางเรนเดียร์']);
+  assert(isSingle(santa));
+  assertEquals(missingParts(santa), []);
+  assertEquals([santa.single!.name, santa.singleCover!.name, santa.horizontal!.name, santa.youtubeCover!.name, santa.notes.length], ['ซานตาคลอสตัวจริงไม่เคยมีกวางเรนเดียร์_แนวตั้ง.mp4',
+    'ปกแนวตั้ง_ซานตาคลอสตัวจริงไม่เคยมีกวางเรนเดียร์.png', 'ซานตาคลอสตัวจริงไม่เคยมีกวางเรนเดียร์_แนวนอน.mp4', 'ปก_ซานตาคลอสตัวจริงไม่เคยมีกวางเรนเดียร์_YouTube.png', 1]);
   const rider = classifyFiles(LAYOUTS['9.ไรเดอร์กะดึก']);
   assertEquals(rider.episodes[1].name, 'ไรเดอร์กะดึก ตอนที่ 1.mp4', 'finished clip beats the raw "original" render');
   assertEquals(rider.horizontal!.name, 'ไรเดอร์กะดึก รวมตอนที่ 1-3.mp4');
@@ -112,6 +121,7 @@ function world(publicKey: CryptoKey, folders: Record<string, DriveFile[]>) {
     if (url.host === 'www.googleapis.com') {
       if ((init.headers as Record<string, string>).Authorization !== 'Bearer drive-token') return json({}, 401);
       if (driveStatus !== 200) return json({}, driveStatus);
+      if (url.searchParams.get('alt') === 'media') return new Response('00:00 เปิดเรื่อง\n01:30 ซานต้าตัวจริง');
       if (url.pathname.endsWith('/export')) return new Response('คำโพส Facebook: ห้ามเปิดประตู <script>\nYouTube: 00:00 ตอนที่ 1');
       const q = url.searchParams.get('q')!;
       // Like Drive: "contains" also returns other names; the real folder has a trailing space.
@@ -141,7 +151,11 @@ function world(publicKey: CryptoKey, folders: Record<string, DriveFile[]>) {
       }
       return prefer.includes('return=representation') ? json(added, 201) : new Response(null, { status: 201 });
     }
-    if (method === 'PATCH') { filter(rows, url.searchParams).forEach(r => Object.assign(r, body)); return new Response(null, { status: 204 }); }
+    if (method === 'PATCH') {
+      const hit = filter(rows, url.searchParams);
+      hit.forEach(r => Object.assign(r, body));
+      return prefer.includes('return=representation') ? json(hit) : new Response(null, { status: 204 });
+    }
     if (method === 'DELETE') { const gone = new Set(filter(rows, url.searchParams)); db[table] = rows.filter(r => !gone.has(r)); return new Response(null, { status: 204 }); }
     return json({}, 405);
   }) as typeof globalThis.fetch;
@@ -163,7 +177,7 @@ Deno.test('sync creates the four stories once, skips existing and incomplete fol
   assertEquals(first.imported, 2);
   assertEquals(first.results, [
     { folder: '9.ไรเดอร์กะดึก', state: 'already_in_web' },
-    { folder: '10.ศพที่ 13', state: 'incomplete', missing: ['คลิปตอนที่ 1', 'คลิปตอนที่ 2', 'คลิปตอนที่ 3', 'คลิปรวมแนวนอน', 'ปกตอนที่ 1', 'ปกตอนที่ 2', 'ปกตอนที่ 3', 'ปก YouTube'] },
+    { folder: '10.ศพที่ 13', state: 'incomplete', missing: ['คลิปแนวนอน', 'ปก YouTube'] },
     { folder: '11.ห้ามไขลานย้อนเวลา', state: 'imported' },
     { folder: '12.ห้ามดับตะเกียงที่ท่าน้ำ', state: 'imported' },
   ]);
@@ -202,6 +216,45 @@ Deno.test('sync creates the four stories once, skips existing and incomplete fol
   assertEquals(again.imported, 0);
   assertEquals(w.db.contents.length, 9);
   assertEquals(again.results, []);
+});
+
+Deno.test('a one-part story fills the task made from the idea board and adds the horizontal task', async () => {
+  const sa = await serviceAccount();
+  const SANTA = '13.ซานตาคลอสตัวจริงไม่เคยมีกวางเรนเดียร์';
+  const w = world(sa.publicKey, { [SANTA]: LAYOUTS[SANTA].filter(f => !/YouTube\.png/.test(f.name)) });
+  const prefix = '<!--teamflow-queue:v1 3 1764900000000 ready-->';
+  w.db.contents.push({ id: 'xmas', title: '🎦 ซานตาคลอสตัวจริงไม่เคยมีกวางเรนเดียร์ แนวตั้ง', content: prefix + '<p>คลิปพิเศษวันคริสต์มาส</p>',
+    status: 'posted', post_date: '2026-12-25', studio_id: 'enil', updated_at: '2026-12-01T00:00:00.000Z' });
+  let now = Date.parse('2026-12-04T10:00:00Z');
+  const env: Record<string, string> = { SUPABASE_URL: 'https://db.test', SUPABASE_SERVICE_ROLE_KEY: 'service', GOOGLE_SERVICE_ACCOUNT_JSON: sa.json };
+  const handler = createHandler({ env: n => env[n], fetch: w.fetch, now: () => now });
+  const call = async () => await (await handler(new Request('https://fn.test', { method: 'POST', body: JSON.stringify({ action: 'sync' }) }))).json();
+
+  // Files not finished yet: waits, and is NOT written off as "already in the web" because of the task's name.
+  assertEquals((await call()).results, [{ folder: SANTA, state: 'incomplete', missing: ['ปก YouTube'] }]);
+  assertEquals(w.db.drive_imports.length, 0);
+
+  // Upload finished.
+  const w2 = world(sa.publicKey, { [SANTA]: LAYOUTS[SANTA] });
+  w2.db.contents.push(w.db.contents.find(c => c.id === 'xmas')!);
+  const h2 = createHandler({ env: n => env[n], fetch: w2.fetch, now: () => now });
+  const call2 = async () => await (await h2(new Request('https://fn.test', { method: 'POST', body: JSON.stringify({ action: 'sync' }) }))).json();
+  assertEquals((await call2()).results, [{ folder: SANTA, state: 'imported' }]);
+  const xmas = w2.db.contents.find(c => c.id === 'xmas')!;
+  assertEquals([xmas.title, xmas.status, xmas.post_date], ['🎦 ซานตาคลอสตัวจริงไม่เคยมีกวางเรนเดียร์ แนวตั้ง', 'posted', '2026-12-25']);
+  assert(xmas.content.startsWith(prefix + '<p>คลิปพิเศษวันคริสต์มาส</p>'), 'old text and board position kept');
+  assert(xmas.content.includes('_แนวตั้ง.mp4') && xmas.content.includes('ปกแนวตั้ง_ซานตาคลอส'), 'vertical links added');
+  const added = w2.db.contents.filter(c => !['old', 'xmas'].includes(c.id));
+  assertEquals(added.map(c => [c.title, c.status]), [['🎦 ซานตาคลอสตัวจริงไม่เคยมีกวางเรนเดียร์ แนวนอน', 'ready']]);
+  assert(added[0].content.includes('_แนวนอน.mp4') && added[0].content.includes('_YouTube.png'));
+  assertEquals(w2.db.drive_imports.map(i => [i.status, i.content_ids]), [['imported', ['xmas', added[0].id]]]);
+
+  // A retry after a half-finished run neither duplicates the links nor the task.
+  w2.db.drive_imports.length = 0;
+  now += 3600000;
+  assertEquals((await call2()).results, [{ folder: SANTA, state: 'imported' }]);
+  assertEquals(w2.db.contents.length, 3);
+  assertEquals(xmas.content.split('_แนวตั้ง.mp4').length, 2);
 });
 
 Deno.test('browser calls must come from the website; errors are reported, not thrown', async () => {
