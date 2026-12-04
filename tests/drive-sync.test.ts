@@ -1,6 +1,6 @@
 // Run: deno test tests/drive-sync.test.ts
 import { assert, assertEquals, assertMatch } from 'jsr:@std/assert@1';
-import { alreadyInWeb, classifyFiles, createHandler, type DriveFile, isSingle, missingParts, normalizeTitle, parseStoryFolder } from '../supabase/functions/drive-sync/index.ts';
+import { alreadyInWeb, classifyFiles, createHandler, type DriveFile, isSingle, missingParts, normalizeTitle, parseStoryFolder, storyFinished, thaiDay } from '../supabase/functions/drive-sync/index.ts';
 
 const file = (name: string, folder?: string): DriveFile => ({
   id: 'f' + Math.abs([...name].reduce((h, c) => (h * 31 + c.charCodeAt(0)) | 0, 7)).toString(36).padEnd(12, 'x'),
@@ -97,8 +97,10 @@ function world(publicKey: CryptoKey, folders: Record<string, DriveFile[]>) {
     drive.set(fid, top);
   }
   drive.get(root)!.push({ id: idOf('0'), name: '0.ลงแล้ว', mimeType: 'application/vnd.google-apps.folder' });
+  drive.set(idOf('0'), []);
   const calls: string[] = [];
-  let driveStatus = 200;
+  let driveStatus = 200, moveStatus = 200;
+  const moves: string[] = [];
   let nextRun = 1;
   const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
   const filter = (rows: Row[], params: URLSearchParams) => rows.filter(r => [...params].every(([k, v]) => {
@@ -115,12 +117,20 @@ function world(publicKey: CryptoKey, folders: Record<string, DriveFile[]>) {
       const sig = Uint8Array.from(atob(s.replace(/-/g, '+').replace(/_/g, '/')), c => c.charCodeAt(0));
       const ok = await crypto.subtle.verify('RSASSA-PKCS1-v1_5', publicKey, sig, new TextEncoder().encode(h + '.' + p));
       const claims = JSON.parse(atob(p.replace(/-/g, '+').replace(/_/g, '/')));
-      if (!ok || claims.scope !== 'https://www.googleapis.com/auth/drive.readonly') return json({ error: 'invalid_grant' }, 400);
+      if (!ok || claims.scope !== 'https://www.googleapis.com/auth/drive') return json({ error: 'invalid_grant' }, 400);
       return json({ access_token: 'drive-token' });
     }
     if (url.host === 'www.googleapis.com') {
       if ((init.headers as Record<string, string>).Authorization !== 'Bearer drive-token') return json({}, 401);
       if (driveStatus !== 200) return json({}, driveStatus);
+      if (init.method === 'PATCH') {
+        moves.push(url.pathname.split('/').pop() + ' ' + url.searchParams.get('addParents') + ' ' + url.searchParams.get('removeParents'));
+        if (moveStatus !== 200) return json({}, moveStatus);
+        const id = url.pathname.split('/').pop()!, from = drive.get(url.searchParams.get('removeParents')!)!;
+        const f = from.find(x => x.id === id)!;
+        from.splice(from.indexOf(f), 1); drive.get(url.searchParams.get('addParents')!)!.push(f);
+        return json({ id });
+      }
       if (url.searchParams.get('alt') === 'media') return new Response('00:00 เปิดเรื่อง\n01:30 ซานต้าตัวจริง');
       if (url.pathname.endsWith('/export')) return new Response('คำโพส Facebook: ห้ามเปิดประตู <script>\nYouTube: 00:00 ตอนที่ 1');
       const q = url.searchParams.get('q')!;
@@ -159,7 +169,7 @@ function world(publicKey: CryptoKey, folders: Record<string, DriveFile[]>) {
     if (method === 'DELETE') { const gone = new Set(filter(rows, url.searchParams)); db[table] = rows.filter(r => !gone.has(r)); return new Response(null, { status: 204 }); }
     return json({}, 405);
   }) as typeof globalThis.fetch;
-  return { db, fetch, calls, setDriveStatus: (s: number) => { driveStatus = s; } };
+  return { db, fetch, calls, moves, drive, root, posted: idOf('0'), setDriveStatus: (s: number) => { driveStatus = s; }, setMoveStatus: (s: number) => { moveStatus = s; } };
 }
 
 Deno.test('sync creates the four stories once, skips existing and incomplete folders', async () => {
@@ -255,6 +265,68 @@ Deno.test('a one-part story fills the task made from the idea board and adds the
   assertEquals((await call2()).results, [{ folder: SANTA, state: 'imported' }]);
   assertEquals(w2.db.contents.length, 3);
   assertEquals(xmas.content.split('_แนวตั้ง.mp4').length, 2);
+});
+
+Deno.test('a story is finished only when every task has a post date before today (Thai time)', () => {
+  assertEquals(thaiDay(Date.parse('2026-12-25T16:59:00Z')), '2026-12-25');
+  assertEquals(thaiDay(Date.parse('2026-12-25T17:00:00Z')), '2026-12-26');
+  assert(storyFinished([{ post_date: '2026-12-25' }, { post_date: '2026-12-20' }], '2026-12-26'));
+  assert(!storyFinished([{ post_date: '2026-12-25' }], '2026-12-25'), 'not on the post day itself');
+  assert(!storyFinished([{ post_date: '2026-12-20' }, { post_date: null }], '2026-12-26'), 'a task not on the calendar yet');
+  assert(!storyFinished([], '2026-12-26'), 'no tasks found');
+});
+
+Deno.test('finished stories move into "0.ลงแล้ว"; nothing else moves', async () => {
+  const sa = await serviceAccount();
+  const SANTA = '13.ซานตาคลอสตัวจริงไม่เคยมีกวางเรนเดียร์';
+  const w = world(sa.publicKey, { [SANTA]: LAYOUTS[SANTA], '9.ไรเดอร์กะดึก': LAYOUTS['9.ไรเดอร์กะดึก'], '10.ศพที่ 13': LAYOUTS['10.ศพที่ 13'] });
+  w.db.contents.push({ id: 'xmas', title: '🎦 ซานตาคลอสตัวจริงไม่เคยมีกวางเรนเดียร์ แนวตั้ง', content: '', status: 'posted', post_date: '2026-12-25', studio_id: 'enil', updated_at: 'u' });
+  w.db.contents.push({ id: 'rider2', title: '🎦 ไรเดอร์กะดึก ตอนที่ 2', status: 'ready', post_date: null, studio_id: 'enil' });
+  let now = Date.parse('2026-12-04T10:00:00Z');
+  const env: Record<string, string> = { SUPABASE_URL: 'https://db.test', SUPABASE_SERVICE_ROLE_KEY: 'service', GOOGLE_SERVICE_ACCOUNT_JSON: sa.json };
+  const handler = createHandler({ env: n => env[n], fetch: w.fetch, now: () => now });
+  const call = async () => await (await handler(new Request('https://fn.test', { method: 'POST', body: JSON.stringify({ action: 'sync' }) }))).json();
+  const inRoot = () => w.drive.get(w.root)!.map(f => f.name);
+
+  await call(); // imports Santa (fills xmas, adds แนวนอน without a date), remembers rider as already in web
+  assertEquals(w.moves, [], 'nothing finished yet');
+
+  // Rider: one episode has a date, the others are not on the calendar -> stays.
+  w.db.contents.find(c => c.id === 'old')!.post_date = '2026-11-01';
+  // Santa: horizontal clip scheduled the day after Christmas.
+  const hz = w.db.contents.find(c => c.title === '🎦 ซานตาคลอสตัวจริงไม่เคยมีกวางเรนเดียร์ แนวนอน')!;
+  hz.post_date = '2026-12-26';
+  now = Date.parse('2026-12-26T10:00:00Z'); // 26th in Thailand: horizontal posts today -> not yet
+  await call();
+  assertEquals(w.moves, []);
+
+  now = Date.parse('2026-12-26T17:30:00Z'); // 27th 00:30 in Thailand
+  const r = await call();
+  assertEquals(r.results.filter((x: any) => x.state !== 'incomplete'), [{ folder: SANTA, state: 'moved_to_posted' }]);
+  assertEquals(w.moves.length, 1);
+  assert(w.moves[0].endsWith(' ' + w.posted + ' ' + w.root), 'from the story root into 0.ลงแล้ว');
+  assert(!inRoot().includes(SANTA) && w.drive.get(w.posted)!.some(f => f.name === SANTA));
+  assert(inRoot().includes('9.ไรเดอร์กะดึก') && inRoot().includes('10.ศพที่ 13'), 'unfinished and unknown stories stay');
+
+  // Next run: already moved, nothing happens; contents untouched.
+  now += 3600000;
+  assertEquals((await call()).results.filter((x: any) => x.state !== 'incomplete'), []);
+  assertEquals(w.moves.length, 1);
+  assertEquals(w.db.contents.find(c => c.id === 'xmas')!.status, 'posted');
+});
+
+Deno.test('without Editor access the move is reported and imports still work', async () => {
+  const sa = await serviceAccount();
+  const w = world(sa.publicKey, { '9.ไรเดอร์กะดึก': LAYOUTS['9.ไรเดอร์กะดึก'], '12.ห้ามดับตะเกียงที่ท่าน้ำ': LAYOUTS['12.ห้ามดับตะเกียงที่ท่าน้ำ'] });
+  w.db.contents.find(c => c.id === 'old')!.post_date = '2026-11-01';
+  w.setMoveStatus(403);
+  const env: Record<string, string> = { SUPABASE_URL: 'https://db.test', SUPABASE_SERVICE_ROLE_KEY: 'service', GOOGLE_SERVICE_ACCOUNT_JSON: sa.json };
+  const handler = createHandler({ env: n => env[n], fetch: w.fetch, now: () => Date.parse('2026-12-04T10:00:00Z') });
+  const r = await (await handler(new Request('https://fn.test', { method: 'POST', body: JSON.stringify({ action: 'sync' }) }))).json();
+  assertEquals(r.ok, true);
+  assertEquals(r.results, [{ folder: '9.ไรเดอร์กะดึก', state: 'already_in_web' }, { folder: '12.ห้ามดับตะเกียงที่ท่าน้ำ', state: 'imported' },
+    { folder: '9.ไรเดอร์กะดึก', state: 'move_denied' }]);
+  assertEquals(w.drive.get(w.root)!.length, 3, 'nothing moved');
 });
 
 Deno.test('browser calls must come from the website; errors are reported, not thrown', async () => {

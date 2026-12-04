@@ -9,8 +9,9 @@
 // - ถ้าในอีนิลมีงานชื่อตรงกับงานที่จะสร้างอยู่แล้ว (เช่นสร้างไว้จากกระดานไอเดีย) จะเติมลิงก์ลงงานนั้นแทน
 //   โดยไม่แก้ชื่อ สถานะ หรือวันโพสต์ของงานนั้น
 // - ไม่สร้างซ้ำ: จำแฟ้มที่จัดการแล้วใน drive_imports และข้ามเรื่องที่มีงานชื่อนี้ในอีนิลอยู่แล้ว
-// - อ่าน Drive ด้วย service account แบบอ่านอย่างเดียว (secret GOOGLE_SERVICE_ACCOUNT_JSON)
-//   เห็นเฉพาะแฟ้มที่แชร์ให้บัญชีนั้น ไม่แก้ ไม่ลบ ไม่ย้ายไฟล์ใน Drive
+// - ใช้ service account (secret GOOGLE_SERVICE_ACCOUNT_JSON) เห็นเฉพาะแฟ้มที่แชร์ให้บัญชีนั้น
+// - เรื่องที่วันโพสต์ของทุกงานผ่านไปแล้ว ย้ายแฟ้มเรื่องเข้า "0.ลงแล้ว" (ต้องให้ service account เป็น Editor)
+//   ย้ายเฉพาะแฟ้มเรื่องที่ระบบรู้จักใน drive_imports ไปที่แฟ้มนั้นเท่านั้น ไม่ลบ ไม่แก้ไฟล์ใน Drive
 // - ตัวตั้งเวลาเรียกทุกชั่วโมง (migrations/202612020002_drive_sync_schedule.sql)
 //   สกิลทำคลิปและปุ่มในหน้าเว็บเรียกได้ทันที เว้นกัน 1 นาที
 type Deps = { env: (name: string) => string | undefined; fetch: typeof fetch; now?: () => number };
@@ -117,6 +118,14 @@ function textBlock(text: string): string {
 export function newId(now: number): string {
   return now.toString(36) + crypto.getRandomValues(new Uint32Array(1))[0].toString(36).slice(0, 5).padStart(5, '0');
 }
+// "YYYY-MM-DD" in Thai time (UTC+7), the same day the website calls today.
+export function thaiDay(now: number): string {
+  return new Date(now + 7 * 3600000).toISOString().slice(0, 10);
+}
+// Every task of the story is on the calendar and its day has passed.
+export function storyFinished(tasks: { post_date: string | null }[], today: string): boolean {
+  return tasks.length > 0 && tasks.every(t => !!t.post_date && t.post_date < today);
+}
 // Titles of the tasks a folder becomes (works for incomplete folders too).
 export function storyTitles(title: string, p: Parts): string[] {
   return isSingle(p) ? ['🎦 ' + title + ' แนวตั้ง', '🎦 ' + title + ' แนวนอน']
@@ -148,7 +157,7 @@ async function googleToken(deps: Deps, raw: string, now: number): Promise<string
   const tokenUri = sa.token_uri && /^https:\/\/oauth2\.googleapis\.com\//.test(sa.token_uri) ? sa.token_uri : 'https://oauth2.googleapis.com/token';
   const iat = Math.floor(now / 1000);
   const unsigned = textB64(JSON.stringify({ alg: 'RS256', typ: 'JWT' })) + '.' + textB64(JSON.stringify({
-    iss: sa.client_email, scope: 'https://www.googleapis.com/auth/drive.readonly', aud: tokenUri, iat, exp: iat + 3000 }));
+    iss: sa.client_email, scope: 'https://www.googleapis.com/auth/drive', aud: tokenUri, iat, exp: iat + 3000 }));
   const der = Uint8Array.from(atob(sa.private_key.replace(/-----[^-]+-----|\s/g, '')), c => c.charCodeAt(0));
   const key = await crypto.subtle.importKey('pkcs8', der, { name: 'RSASSA-PKCS1-v1_5', hash: 'SHA-256' }, false, ['sign']);
   const signature = new Uint8Array(await crypto.subtle.sign('RSASSA-PKCS1-v1_5', key, new TextEncoder().encode(unsigned)));
@@ -246,7 +255,8 @@ export function createHandler(deps: Deps) {
         .map((r: any) => ({ id: String(r.id), title: String(r.title || '') }));
       const titles = existing.map(e => e.title);
       const exactMatch = (title: string) => existing.find(e => normalizeTitle(e.title) === normalizeTitle(title));
-      const folders = (await children(rootId)).filter(f => f.mimeType === FOLDER && parseStoryFolder(f.name) && /^[A-Za-z0-9_-]{10,200}$/.test(f.id))
+      const rootItems = await children(rootId);
+      const folders = rootItems.filter(f => f.mimeType === FOLDER && parseStoryFolder(f.name) && /^[A-Za-z0-9_-]{10,200}$/.test(f.id))
         .sort((a, b) => parseStoryFolder(a.name)!.number - parseStoryFolder(b.name)!.number);
 
       for (const folder of folders) {
@@ -305,6 +315,31 @@ export function createHandler(deps: Deps) {
           // Release the claim so the next run tries again.
           await api(`drive_imports?folder_id=eq.${encodeURIComponent(folder.id)}&status=eq.importing`, 'DELETE');
           throw e;
+        }
+      }
+
+      // Stories whose every task has a post date that has passed (the calendar is already scheduled on the page)
+      // move into "0.ลงแล้ว". Only story folders this function knows, only that one destination, nothing deleted.
+      const postedFolder = rootItems.find(f => f.mimeType === FOLDER && /^\s*0\s*\.\s*ลงแล้ว\s*$/.test(f.name.normalize('NFC')));
+      if (postedFolder) {
+        const today = thaiDay(now);
+        const known = new Map<string, any>((await rows(`drive_imports?studio_id=eq.${STUDIO}&select=folder_id,series_title,status,content_ids&limit=10000`))
+          .map((r: any) => [String(r.folder_id), r]));
+        const tasks: { id: string; title: string; post_date: string | null }[] = await rows(`contents?studio_id=eq.${STUDIO}&select=id,title,post_date&limit=10000`);
+        let moved = 0;
+        for (const folder of folders) {
+          const rec = known.get(folder.id);
+          if (!rec || !['imported', 'already_in_web'].includes(rec.status) || moved >= 10) continue;
+          const key = normalizeTitle(String(rec.series_title || ''));
+          const ids: string[] = Array.isArray(rec.content_ids) ? rec.content_ids.map(String) : [];
+          const mine = rec.status === 'imported' ? tasks.filter(t => ids.includes(t.id))
+            : key ? tasks.filter(t => normalizeTitle(t.title).includes(key)) : [];
+          if (!storyFinished(mine, today)) continue;
+          const url = `${DRIVE}/${folder.id}?addParents=${postedFolder.id}&removeParents=${rootId}&supportsAllDrives=true&fields=id`;
+          const r = await deps.fetch(url, { method: 'PATCH', headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' }, body: '{}', signal: AbortSignal.timeout(20000) });
+          if (r.status === 401 || r.status === 403) { summary.push({ folder: folder.name, state: 'move_denied' }); break; }
+          summary.push({ folder: folder.name, state: r.ok ? 'moved_to_posted' : 'move_failed' });
+          if (r.ok) moved++;
         }
       }
     } catch (e) {

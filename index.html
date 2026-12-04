@@ -299,6 +299,11 @@ html .kanban-card.kc-new::after { content: ""; position: absolute; top: -20%; bo
 .cal-event-dot.type-content-image { background: #E84393; color: #fff; font-size: 11px; font-weight: 600; padding: 3px 7px; border-radius: 4px; cursor: grab; }
 .cal-event-dot.type-content:active, .cal-event-dot.type-content-image:active { cursor: grabbing; }
 .cal-event-dot.type-content.dragging, .cal-event-dot.type-content-image.dragging { opacity: 0.5; }
+/* Post date has passed: shown as posted (green edge, check mark, a little faded) */
+html .cal-event-dot.is-posted { background: color-mix(in srgb, #2FB57A 22%, #1b2a33); color: #c9f5df; box-shadow: inset 3px 0 0 #2FB57A; opacity: .82; }
+html[data-theme="light"] .cal-event-dot.is-posted { background: #dcf5e8; color: #17603f; }
+.cal-posted-mark { display: inline-flex; align-items: center; justify-content: center; width: 13px; height: 13px; margin-right: 4px; border-radius: 50%;
+    background: #2FB57A; color: #fff; font-size: 9px; font-weight: 800; line-height: 1; vertical-align: 1px; }
 .cal-event-dot.type-post_schedule { background: #00B894; color: #fff; font-weight: 600; }
 .cal-event-dot.type-important { background: #E67E22; color: #fff; font-weight: 600; }
 .cal-event-dot.type-holiday { background: #F39C12; color: #fff; font-weight: 600; }
@@ -1933,7 +1938,10 @@ function renderCalendar() {
         dayEvents.forEach(function(ev) { eventsHtml += '<div class="cal-event-dot type-' + ev.type + '">' + esc(ev.title) + '</div>'; });
         scheduledContents.forEach(function(c) {
             var dotType = c.status === 'making_image' ? 'type-content-image' : 'type-content';
-            eventsHtml += '<div class="cal-event-dot ' + dotType + '" draggable="true" data-content-id="' + c.id + '" title="' + esc(c.title) + ' — ' + statusLabel(c.status) + '">' + esc(c.title) + '</div>';
+            // Everything on the calendar is already scheduled on the page, so a past post date means it has gone out.
+            var posted = dateStr < todayStr;
+            eventsHtml += '<div class="cal-event-dot ' + dotType + (posted ? ' is-posted' : '') + '" draggable="true" data-content-id="' + c.id + '" title="' + esc(c.title) + ' — ' + (posted ? 'โพสต์แล้ว' : statusLabel(c.status)) + '">' +
+                (posted ? '<span class="cal-posted-mark" aria-label="โพสต์แล้ว">✓</span>' : '') + esc(c.title) + '</div>';
         });
         html += '<div class="' + classes + '" data-date="' + dateStr + '" onclick="selectCalDate(\'' + dateStr + '\')">' +
             '<div class="day-tools"><button type="button" class="day-number" aria-label="เลือกวันที่ ' + formatDate(dateStr) + '">' + dayNum + '</button>' +
@@ -2513,7 +2521,7 @@ initCalendar();
     </script>
     <script src="ideas.js?v=2"></script>
     <script src="trends.js?v=6"></script>
-    <script src="drive.js?v=1"></script>
+    <script src="drive.js?v=2"></script>
     <script src="christmas.js?v=1"></script>
     <script src="publish-rules.js?v=2"></script>
     <script src="publisher-storage.js?v=1"></script>

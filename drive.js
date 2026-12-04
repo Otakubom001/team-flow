@@ -19,10 +19,12 @@
         const when = thaiTime(run.started_at);
         const incomplete = results.filter(r => r && r.state === 'incomplete').map(r => ({ folder: String(r.folder || ''), missing: Array.isArray(r.missing) ? r.missing.map(String) : [] }));
         const imported = results.filter(r => r && r.state === 'imported').map(r => String(r.folder || ''));
+        const moved = results.filter(r => r && r.state === 'moved_to_posted').map(r => String(r.folder || ''));
+        const denied = results.some(r => r && r.state === 'move_denied');
         if (!run.finished_at) return { tone: 'busy', headline: 'กำลังเช็ค (เริ่ม ' + when + ')', incomplete: [], imported: [] };
-        if (run.ok === false) return { tone: 'error', headline: 'เช็คล่าสุด ' + when + ' ไม่สำเร็จ: ' + String(run.error || 'ไม่ทราบสาเหตุ'), incomplete, imported };
+        if (run.ok === false) return { tone: 'error', headline: 'เช็คล่าสุด ' + when + ' ไม่สำเร็จ: ' + String(run.error || 'ไม่ทราบสาเหตุ'), incomplete, imported, moved, denied };
         const count = Number(run.imported_count) || 0;
-        return { tone: count ? 'new' : 'ok', headline: 'เช็คล่าสุด ' + when + (count ? ' · เพิ่มเรื่องใหม่ ' + count + ' เรื่อง' : ' · ไม่มีเรื่องใหม่'), incomplete, imported };
+        return { tone: count ? 'new' : 'ok', headline: 'เช็คล่าสุด ' + when + (count ? ' · เพิ่มเรื่องใหม่ ' + count + ' เรื่อง' : ' · ไม่มีเรื่องใหม่'), incomplete, imported, moved, denied };
     }
 
     const api = { describeRun, STATE_LABELS };
@@ -62,7 +64,7 @@
         const d = describeRun(state.run);
         const head = el('p', 'drive-headline', d.headline);
         head.dataset.tone = d.tone;
-        box.append(head, el('p', 'pub-help', 'ระบบเช็คแฟ้ม 1.การ์ตูนเรื่องสั้น AI ทุกชั่วโมง เรื่องที่มีไฟล์ครบ 8 ไฟล์จะถูกเพิ่มเป็นงานพร้อมโพสต์ 4 งานให้เอง'));
+        box.append(head, el('p', 'pub-help', 'ระบบเช็คแฟ้ม 1.การ์ตูนเรื่องสั้น AI ทุกชั่วโมง เรื่อง 3 ตอนที่มีไฟล์ครบ 8 ไฟล์จะได้งานพร้อมโพสต์ 4 งาน เรื่องเดียวจบครบ 4 ไฟล์ได้ 2 งาน (แนวตั้ง + แนวนอน) เรื่องที่เลยวันโพสต์ทุกงานแล้วจะย้ายแฟ้มเข้า 0.ลงแล้ว'));
         if (d.incomplete.length) {
             const list = el('ul', 'drive-list');
             d.incomplete.slice(0, 5).forEach(r => {
@@ -72,6 +74,8 @@
             });
             box.append(el('p', 'drive-sub', 'ยังรอไฟล์:'), list);
         }
+        if (d.moved && d.moved.length) box.append(el('p', 'drive-sub', 'ย้ายเข้า 0.ลงแล้ว: ' + d.moved.join(' · ')));
+        if (d.denied) box.append(el('p', 'drive-note', 'มีเรื่องที่โพสต์ครบแล้วแต่ย้ายแฟ้มไม่ได้: ให้ service account เป็น Editor ของแฟ้ม 1.การ์ตูนเรื่องสั้น AI'));
         if (state.recent.length) {
             box.append(el('p', 'drive-sub', 'เพิ่มจาก Drive ล่าสุด: ' + state.recent.map(r => r.series_title + ' (' + thaiTime(r.updated_at) + ')').join(' · ')));
         }
