@@ -4,7 +4,6 @@
 // and hands out ready-made lines to give Claude. Installing/sending happens on each computer.
 (function (root) {
     const DRIVE_FUNCTION = 'swift-api';
-    const HUB_SKILL = 'teamflow-skill-hub';
 
     function thaiDate(iso) {
         const t = Date.parse(iso);
@@ -15,15 +14,16 @@
         const n = Number(bytes) || 0;
         return n >= 1048576 ? (n / 1048576).toFixed(1) + ' MB' : Math.max(1, Math.round(n / 1024)) + ' KB';
     }
-    // What to tell Claude on a computer that has the hub skill.
-    function installPrompt(name, version, latest) {
-        return version === latest ? 'อัปเดตสกิล ' + name + ' จากคลังสกิลทีมเป็นเวอร์ชันล่าสุด'
-            : 'ติดตั้งสกิล ' + name + ' v' + version + ' จากคลังสกิลทีม (ย้อนเวอร์ชัน)';
+    // Buttons open the helper installed on each computer (tools/skillhub/skillhub.ps1, "link" command).
+    const LINK = 'teamflow-skill:';
+    const SKILL_NAME = /^[a-z0-9][a-z0-9-]{0,63}$/;
+    function hubLink(action, name, version) {
+        if (action === 'new') return LINK + 'new';
+        if (!SKILL_NAME.test(String(name))) return '';
+        return LINK + action + '/' + name + (action === 'install' && Number.isInteger(version) && version > 0 ? '/v' + version : '');
     }
-    const FIRST_TIME = 'ติดตั้งตัวช่วยคลังสกิลทีมให้หน่อย: เปิดแฟ้ม "4.คลังสกิล" ใน Google Drive ของเครื่องนี้ (เช่น G:\\My Drive\\...) ' +
-        'แล้วรัน powershell -NoProfile -ExecutionPolicy Bypass -File "<แฟ้ม 4.คลังสกิล>\\skillhub.ps1" install ' + HUB_SKILL;
 
-    const api = { installPrompt, sizeText, FIRST_TIME };
+    const api = { sizeText, hubLink };
     if (typeof module === 'object' && module.exports) { module.exports = api; return; }
 
     const $ = id => document.getElementById(id);
@@ -35,16 +35,31 @@
         if (text !== undefined) node.textContent = text;
         return node;
     }
-    function copyButton(label, text) {
-        const b = el('button', 'btn btn-sm skill-copy');
-        b.type = 'button';
-        b.append(el('i', 'fas fa-copy'), document.createTextNode(' ' + label));
-        b.onclick = async () => {
-            try { await navigator.clipboard.writeText(text); b.lastChild.textContent = ' คัดลอกแล้ว'; }
-            catch { root.prompt('คัดลอกข้อความนี้', text); }
-            setTimeout(() => { b.lastChild.textContent = ' ' + label; }, 1800);
-        };
-        return b;
+    // A button that opens the helper on this computer. If the browser stays in front, the helper is
+    // probably not installed yet, so say how to set it up.
+    let hintTimer = 0;
+    function hubButton(action, name, version, label, icon, primary) {
+        const a = el('a', 'btn btn-sm skill-hub-link' + (primary ? ' btn-primary' : ''));
+        const href = hubLink(action, name, version);
+        if (!href) return a;
+        a.href = href;
+        a.append(el('i', 'fas ' + icon), document.createTextNode(' ' + label));
+        return a;
+    }
+    function watchHubLinks(scope) {
+        scope.addEventListener('click', e => {
+            const a = e.target.closest && e.target.closest('a.skill-hub-link');
+            if (!a || !a.href) return;
+            const note = $('skills-hint');
+            if (note) note.hidden = true;
+            clearTimeout(hintTimer);
+            const blurred = () => { clearTimeout(hintTimer); };
+            root.addEventListener('blur', blurred, { once: true });
+            hintTimer = setTimeout(() => {
+                root.removeEventListener('blur', blurred);
+                if (note && document.hasFocus()) note.hidden = false;
+            }, 2500);
+        });
     }
     function link(href, text) {
         const a = el('a', 'skill-link', text);
@@ -100,6 +115,7 @@
         card.append(head);
         card.append(el('span', 'skill-kind', isTool ? 'ตัวช่วยระบบ' : 'สกิลทำงาน'));
         if (s.about) card.append(el('p', 'skill-about', s.about));
+        if ((s.maintainers || []).length) card.append(el('p', 'skill-meta', 'ผู้ดูแล (ส่งเวอร์ชันใหม่ได้): ' + s.maintainers.join(', ')));
         if (latest) {
             card.append(el('p', 'skill-meta', 'ล่าสุดโดย ' + (latest.author || '—') + ' · ' + thaiDate(latest.published_at) + (latest.file_count ? ' · ' + latest.file_count + ' ไฟล์' : '') + ' · ' + sizeText(latest.size)));
             if (latest.notes) {
@@ -108,7 +124,7 @@
                 card.append(notes);
             }
             const actions = el('div', 'skill-actions');
-            actions.append(copyButton('คำสั่งให้ Claude อัปเดต', installPrompt(s.name, latest.version, latest.version)));
+            actions.append(hubButton('install', s.name, 0, 'ติดตั้ง / อัปเดต', 'fa-download', true), hubButton('publish', s.name, 0, 'ส่งเวอร์ชันใหม่', 'fa-cloud-arrow-up', false));
             // Helper tools run scripts on the computer, so a claude.ai upload would not work.
             if (!isTool) actions.append(link(latest.link, 'ดาวน์โหลด zip (claude.ai)'));
             card.append(actions);
@@ -124,7 +140,7 @@
                 const text = el('div', 'skill-version-text');
                 text.append(el('strong', '', 'v' + v.version), document.createTextNode(' · ' + (v.author || '—') + ' · ' + thaiDate(v.published_at) + (v.notes ? ' — ' + v.notes : '') + ' '));
                 if (!isTool) text.append(link(v.link, 'zip'), document.createTextNode(' '));
-                text.append(copyButton('ย้อนไปเวอร์ชันนี้', installPrompt(s.name, v.version, latest.version)));
+                text.append(hubButton('install', s.name, v.version, 'ย้อนไปเวอร์ชันนี้', 'fa-clock-rotate-left', false));
                 li.append(text);
                 if (v.has_image) pics.push([li, v]);
                 list.append(li);
@@ -154,21 +170,20 @@
             return;
         }
         const skills = data.skills.filter(s => s.versions.length || (s.issues || []).length);
-        if (!skills.length) { box.append(el('div', 'empty-state', 'ยังไม่มีสกิลในคลัง ส่งสกิลแรกได้โดยบอก Claude ว่า "ส่งสกิล <ชื่อ> ขึ้นคลังสกิลทีม"')); return; }
+        if (!skills.length) { box.append(el('div', 'empty-state', 'ยังไม่มีสกิลในคลัง กดปุ่ม "ส่งสกิลใหม่ขึ้นคลัง" ด้านบนเพื่อส่งสกิลแรก')); return; }
         skills.forEach(s => box.append(skillCard(s)));
     }
 
     function render() {
-        const firstTime = $('skills-first-time');
-        if (firstTime && !firstTime.dataset.ready) {
-            firstTime.dataset.ready = '1';
-            firstTime.append(copyButton('คัดลอกคำสั่งติดตั้งครั้งแรก', FIRST_TIME));
+        const page = $('page-skills');
+        if (page && !page.dataset.ready) {
+            page.dataset.ready = '1';
+            watchHubLinks(page);
             const reload = $('skills-reload');
             if (reload) reload.onclick = () => load(true);
         }
         draw();
         load(false);
     }
-
     root.SkillsPage = { render };
 })(typeof window !== 'undefined' ? window : globalThis);

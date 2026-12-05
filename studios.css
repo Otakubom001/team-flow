@@ -266,3 +266,8 @@ html[data-studio="ladyploy"] .pin-error { color: var(--danger); }
 .skill-thumb { flex: none; width: 112px; margin: 0; border-radius: 6px; overflow: hidden; aspect-ratio: 16 / 9; background: rgba(127, 127, 127, .12); }
 .skill-thumb figcaption { display: none; }
 .skill-version-text { min-width: 0; }
+.skill-head-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.skill-hub-link { text-decoration: none; display: inline-flex; align-items: center; gap: 6px; }
+.skill-hint { margin: 12px 0 0; padding: 10px 14px; border-radius: 10px; line-height: 1.55;
+  background: color-mix(in srgb, #f59e0b 14%, transparent); border: 1px solid color-mix(in srgb, #f59e0b 40%, transparent); }
+.skill-versions .skill-hub-link { padding: 2px 8px; font-size: 12px; }

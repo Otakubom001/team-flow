@@ -391,7 +391,7 @@ Deno.test('skill library lists versions newest first with who/what, and flags cl
   const meta: Record<string, unknown> = {
     j1: { version: 1, based_on: 0, author: 'บอม', notes: 'เวอร์ชันแรก', published_at: '2026-12-04T10:00:00Z', file_count: 15 },
     j2: { version: 2, based_on: 1, author: 'เพชร', notes: '<b>เพิ่มเสียง</b>', published_at: '2026-12-05T10:00:00Z', file_count: 16,
-      title: 'เขียนเรื่องผีช่องอีนิล', about: 'เขียนเรื่อง 3 ตอน', kind: 'work' },
+      title: 'เขียนเรื่องผีช่องอีนิล', about: 'เขียนเรื่อง 3 ตอน', kind: 'work', maintainers: ['บอม', ' พลอย ', 5, ''] },
   };
   let shared = true;
   const fetch = (async (input: string | URL | Request) => {
@@ -417,6 +417,7 @@ Deno.test('skill library lists versions newest first with who/what, and flags cl
   assertMatch(s.versions[0].link, /^https:\/\/drive\.google\.com\/file\/d\/z2\//);
   assertEquals(s.issues, ['v4 ยังอัปโหลดไม่ครบ', 'มีไฟล์ซ้ำ (ส่งพร้อมกัน 2 คน) ให้คนส่งทีหลังรวมงานแล้วส่งใหม่']);
   assertEquals([s.title, s.about, s.kind], ['เขียนเรื่องผีช่องอีนิล', 'เขียนเรื่อง 3 ตอน', 'work']);
+  assertEquals(s.maintainers, ['บอม', 'พลอย']);
   assertEquals(s.versions.map((v: any) => v.has_image), [true, false]);
 
   const image = async (body: unknown) => await (await handler(new Request('https://fn.test', { method: 'POST', body: JSON.stringify({ action: 'skill-image', ...body as object }) }))).json();

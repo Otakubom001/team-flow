@@ -27,6 +27,7 @@ function Put([string]$path, [string]$text) { New-Item -ItemType Directory -Path 
 function NewSkill([string]$who, [string]$body = 'ขั้นตอนเดิม') {
     Put (Join-Path (SkillDir $who) 'SKILL.md') "---`nname: demo-skill`ndescription: ทดสอบคลังสกิล`n---`n# เดโม`n$body`n"
     Put (Join-Path (SkillDir $who) 'templates\cover.py') "print('cover')`n"
+    Put (Join-Path (SkillDir $who) 'HUB-INFO.json') '{"title":"สกิลเดโม","maintainers":["บอม","เพชร"]}'
 }
 
 try {
@@ -116,7 +117,7 @@ try {
     Check ($r.Code -eq 0 -and $r.Out.version -eq 3) 'restored zip installs fine'
 
     Write-Host 'thai info, picture, changes, remembered name'
-    Add-Type -AssemblyName System.Drawing
+    Add-Type -AssemblyName System.Drawing, System.IO.Compression.FileSystem
     function Pic([string]$path, [int]$w, [int]$h) {
         New-Item -ItemType Directory -Path (Split-Path $path -Parent) -Force | Out-Null
         $tmp = Join-Path $root ([guid]::NewGuid().ToString('N') + '.png'); $b = New-Object Drawing.Bitmap $w, $h; $b.Save($tmp, [Drawing.Imaging.ImageFormat]::Png); $b.Dispose(); Move-Item -LiteralPath $tmp -Destination $path
@@ -126,9 +127,12 @@ try {
     Pic (Join-Path $stories '14.เรื่องล่าสุด\ปกแนวตั้ง_เรื่องล่าสุด_ตอนที่1.png') 200 300
     Pic (Join-Path $stories '14.เรื่องล่าสุด\ปก_เรื่องล่าสุด_YouTube.png') 2560 1440
     New-Item -ItemType Directory -Path (Join-Path $stories '15.ยังไม่มีปก') -Force | Out-Null
-    Put (Join-Path (SkillDir 'เพชร') 'HUB-INFO.json') '{"title":"สกิลเดโม","about":"ไว้ทดสอบ","kind":"work","preview":"latest-story-cover"}'
+    Put (Join-Path (SkillDir 'เพชร') 'HUB-INFO.json') '{"title":"สกิลเดโม","about":"ไว้ทดสอบ","kind":"work","preview":"latest-story-cover","maintainers":["เพชร"]}'
+    $r = Hub 'เพชร' @('publish', 'demo-skill', '-Notes', 'x')
+    Check ($r.Code -eq 4 -and -not (Test-Path (Join-Path $hub 'demo-skill\demo-skill_v4.zip'))) 'non-admin cannot change the maintainer list' $r.Text
+    Put (Join-Path (SkillDir 'เพชร') 'HUB-INFO.json') '{"title":"สกิลเดโม","about":"ไว้ทดสอบ","kind":"work","preview":"latest-story-cover","maintainers":["เพชร","บอม"]}'
     $r = Hub 'เพชร' @('changes', 'demo-skill')
-    Check ($r.Code -eq 0 -and @($r.Out.added) -contains 'HUB-INFO.json' -and @($r.Out.changed).Count -eq 0) 'changes lists the new file' $r.Text
+    Check ($r.Code -eq 0 -and @($r.Out.changed) -contains 'HUB-INFO.json' -and @($r.Out.added).Count -eq 0) 'changes lists the edited file' $r.Text
     if ($r.Out.base_dir) { Remove-Item -LiteralPath (Split-Path $r.Out.base_dir -Parent) -Recurse -Force -ErrorAction SilentlyContinue }
     $r = Hub 'เพชร' @('preview', 'demo-skill')
     Check ($r.Code -eq 0 -and $r.Out.image -like '*14.เรื่องล่าสุด\ปก_เรื่องล่าสุด_YouTube.png') 'preview picks the newest YouTube cover' $r.Text
@@ -143,6 +147,52 @@ try {
     Check ($r.Code -eq 0 -and -not (Test-Path (Join-Path $hub 'demo-skill\demo-skill_v5.jpg'))) '-NoImage sends without a picture'
     $r = Hub 'ใหม่' @('publish', 'demo-skill', '-Notes', 'x') -NoAuthor
     Check ($r.Code -eq 1 -and $r.Text -match 'Author') 'new computer must give a name once' $r.Text
+
+    Write-Host 'pull often, send in batches'
+    $r = Hub 'บอม' @('sync', 'demo-skill')
+    Check ($r.Code -eq 0 -and $r.Out.state -eq 'updated' -and $r.Out.version -eq 5) 'sync: unedited copy is updated to the newest' $r.Text
+    $r = Hub 'บอม' @('sync', 'demo-skill')
+    Check ($r.Code -eq 0 -and $r.Out.state -eq 'up_to_date') 'sync: nothing to do'
+    Add-Content -LiteralPath (Join-Path (SkillDir 'บอม') 'SKILL.md') -Value 'บอมแก้ 1' -Encoding UTF8
+    $r = Hub 'บอม' @('note', 'demo-skill', '-Notes', 'ปกตัวหนังสือใหญ่ขึ้น')
+    Add-Content -LiteralPath (Join-Path (SkillDir 'บอม') 'SKILL.md') -Value 'บอมแก้ 2' -Encoding UTF8
+    $r = Hub 'บอม' @('note', 'demo-skill', '-Notes', 'เสียงพากย์ช้าลง')
+    Check ($r.Code -eq 0 -and @($r.Out.pending).Count -eq 2) 'two edits noted, nothing sent' $r.Text
+    Check (-not (Test-Path (Join-Path $hub 'demo-skill\demo-skill_v6.zip'))) 'still no new version'
+    $r = Hub 'บอม' @('sync', 'demo-skill')
+    Check ($r.Code -eq 0 -and $r.Out.state -eq 'edited' -and @($r.Out.pending).Count -eq 2) 'sync: keeps local edits, reports them' $r.Text
+    $r = Hub 'บอม' @('publish', 'demo-skill', '-NoImage')
+    $j = Get-Content -Raw -Encoding UTF8 (Join-Path $hub 'demo-skill\demo-skill_v6.json') | ConvertFrom-Json
+    Check ($r.Code -eq 0 -and $j.notes -eq "- ปกตัวหนังสือใหญ่ขึ้น`n- เสียงพากย์ช้าลง") 'one version for both edits, notes from the list' ($j.notes)
+    Check (-not (Test-Path (Join-Path (SkillDir 'บอม') 'HUB-PENDING.md'))) 'list cleared after sending'
+    $zipNames = [IO.Compression.ZipFile]::OpenRead((Join-Path $hub 'demo-skill\demo-skill_v6.zip')); $hasPending = @($zipNames.Entries | Where-Object { $_.Name -eq 'HUB-PENDING.md' }).Count; $zipNames.Dispose()
+    Check ($hasPending -eq 0) 'note list never goes into the zip'
+    Add-Content -LiteralPath (Join-Path (SkillDir 'เพชร') 'SKILL.md') -Value 'เพชรแก้ค้าง' -Encoding UTF8
+    $r = Hub 'เพชร' @('sync', 'demo-skill')
+    Check ($r.Code -eq 2 -and $r.Out.state -eq 'merge_now' -and (Get-Content -Raw -Encoding UTF8 (Join-Path (SkillDir 'เพชร') 'SKILL.md')) -match 'เพชรแก้ค้าง') 'sync: both changed = merge now, nothing overwritten' $r.Text
+    Write-Host 'who may send'
+    $j = Get-Content -Raw -Encoding UTF8 (Join-Path $hub 'demo-skill\demo-skill_v6.json') | ConvertFrom-Json
+    Check (((@($j.maintainers) | Sort-Object) -join ',') -eq ((@('บอม','เพชร') | Sort-Object) -join ',')) 'maintainer list kept through later versions' (@($j.maintainers) -join ',')
+    Put (Join-Path (SkillDir 'บอม' 'web-skill') 'SKILL.md') "---`nname: web-skill`ndescription: แก้เว็บ`n---`nขั้นตอน`n"
+    $r = Hub 'บอม' @('publish', 'web-skill', '-Notes', 'แรก', '-NoImage')
+    Check ($r.Code -eq 0 -and (@($r.Out.maintainers) -join ',') -eq 'บอม') 'admin adds a new skill; no list = admin only' $r.Text
+    $r = Hub 'เพชร' @('install', 'web-skill')
+    Add-Content -LiteralPath (Join-Path (SkillDir 'เพชร' 'web-skill') 'SKILL.md') -Value 'เพชรแก้' -Encoding UTF8
+    $r = Hub 'เพชร' @('publish', 'web-skill', '-Notes', 'x', '-NoImage')
+    Check ($r.Code -eq 4 -and -not (Test-Path (Join-Path $hub 'web-skill\web-skill_v2.zip'))) 'non-maintainer cannot send a new version' $r.Text
+    Put (Join-Path (SkillDir 'เพชร' 'own-skill') 'SKILL.md') "---`nname: own-skill`ndescription: x`n---`nx`n"
+    $r = Hub 'เพชร' @('publish', 'own-skill', '-Notes', 'x', '-NoImage')
+    Check ($r.Code -eq 4 -and -not (Test-Path (Join-Path $hub 'own-skill'))) 'only admins add new skills' $r.Text
+
+    Write-Host 'web button links'
+    foreach ($ok in @(@('teamflow-skill:install/demo-skill', 'install', 'demo-skill', 0), @('teamflow-skill:install/demo-skill/v3', 'install', 'demo-skill', 3), @('teamflow-skill://publish/demo-skill/', 'publish', 'demo-skill', 0), @('teamflow-skill:new', 'new', '', 0))) {
+        $r = Hub 'บอม' @('link', '-Url', $ok[0], '-DryRun')
+        Check ($r.Code -eq 0 -and $r.Out.link.action -eq $ok[1] -and $r.Out.link.skill -eq $ok[2] -and $r.Out.link.version -eq $ok[3]) ('link accepted: ' + $ok[0]) $r.Text
+    }
+    foreach ($bad in @('teamflow-skill:install/../x', 'teamflow-skill:install/Demo', 'teamflow-skill:publish/demo-skill/v2', 'teamflow-skill:run/demo-skill', 'teamflow-skill:install/demo-skill%22%20-Force', 'teamflow-skill:install', 'teamflow-skill:new/x', 'https://evil.test/install/demo-skill')) {
+        $r = Hub 'บอม' @('link', '-Url', $bad, '-DryRun')
+        Check ($r.Code -eq 1) ('link refused: ' + $bad) $r.Text
+    }
 } finally {
     Remove-Item -LiteralPath $root -Recurse -Force -ErrorAction SilentlyContinue
 }

@@ -456,7 +456,7 @@ html .cal-event-dot.is-posted { box-shadow: inset 0 0 0 1px rgba(124, 240, 181, 
     }
     </style>
     <link rel="stylesheet" href="midnight.css?v=1">
-    <link rel="stylesheet" href="studios.css?v=5">
+    <link rel="stylesheet" href="studios.css?v=6">
     <link rel="stylesheet" href="ideas.css?v=1">
     <link rel="stylesheet" href="christmas.css?v=1">
     <script src="theme-init.js?v=3"></script>
@@ -793,17 +793,21 @@ html .cal-event-dot.is-posted { box-shadow: inset 0 0 0 1px rgba(124, 240, 181, 
             <p class="page-kicker">SKILL LIBRARY</p>
             <div class="page-header">
                 <div><h1 id="skills-heading"><i class="fas fa-toolbox"></i> คลังสกิล</h1><p class="subtitle">สกิล Claude ของทีมทุกเวอร์ชัน เก็บไว้ใน Google Drive แฟ้ม 4.คลังสกิล · ใครส่ง แก้อะไร ย้อนเวอร์ชันได้</p></div>
-                <button type="button" class="btn" id="skills-reload"><i class="fas fa-rotate" aria-hidden="true"></i> โหลดใหม่</button>
+                <div class="skill-head-actions">
+                    <a class="btn btn-primary skill-hub-link" id="skills-new" href="teamflow-skill:new"><i class="fas fa-cloud-arrow-up" aria-hidden="true"></i> ส่งสกิลใหม่ขึ้นคลัง</a>
+                    <button type="button" class="btn" id="skills-reload"><i class="fas fa-rotate" aria-hidden="true"></i> โหลดใหม่</button>
+                </div>
             </div>
             <div class="card skill-howto">
                 <h3><i class="fas fa-circle-info"></i> ใช้ยังไง</h3>
                 <ol>
-                    <li><strong>ครั้งแรกในแต่ละเครื่อง:</strong> ในโปรแกรม Google Drive ให้แฟ้ม 4.คลังสกิล อยู่ใน My Drive (กด "เพิ่มทางลัดไปยังไดรฟ์") แล้วคัดลอกคำสั่งนี้ไปวางใน Claude (แท็บ Code)<div id="skills-first-time" class="skill-actions"></div></li>
-                    <li><strong>อัปเดตสกิล:</strong> กดปุ่ม "คำสั่งให้ Claude อัปเดต" ของสกิลนั้น แล้ววางใน Claude ระบบสำรองของเดิมไว้ก่อนเสมอ ถ้าพังจะคืนของเดิมให้เอง</li>
-                    <li><strong>ส่งเวอร์ชันใหม่:</strong> แก้สกิลเสร็จ Claude จะถามเองว่า "ส่งขึ้นคลังเลยไหม" พร้อมสรุปว่าแก้อะไรและแนบปกเรื่องล่าสุดเป็นภาพตัวอย่าง แค่ตอบ "ส่ง" (หรือบอก Claude ว่า "ส่งสกิล &lt;ชื่อ&gt; ขึ้นคลัง" ก็ได้) ระบบตรวจไฟล์และรหัสลับก่อน ถ้ามีคนส่งเวอร์ชันใหม่กว่าระหว่างที่เราแก้ Claude จะรวมงานให้ก่อนส่ง ไม่มีของใครหาย</li>
+                    <li><strong>ครั้งแรกในแต่ละเครื่อง (ครั้งเดียว):</strong> ในโปรแกรม Google Drive ให้แฟ้ม 4.คลังสกิล อยู่ใน My Drive (กด "เพิ่มทางลัดไปยังไดรฟ์") แล้ว<strong>ดับเบิลคลิกไฟล์ "ติดตั้งครั้งแรก.cmd"</strong> ในแฟ้มนั้น หลังจากนั้นปุ่มในหน้านี้จะใช้ได้</li>
+                    <li><strong>ปุ่มในหน้านี้:</strong> "ติดตั้ง / อัปเดต" เอาเวอร์ชันล่าสุดลงเครื่อง (สำรองของเดิมไว้เสมอ) · "ส่งเวอร์ชันใหม่" ส่งสกิลที่เราแก้ขึ้นคลัง (เฉพาะผู้ดูแลสกิลนั้น) · "ส่งสกิลใหม่ขึ้นคลัง" เพิ่มสกิลที่ยังไม่มีในคลัง เบราว์เซอร์จะถามว่าเปิดตัวช่วยไหม ให้กดอนุญาต</li>
+                    <li><strong>ดึงบ่อย ส่งน้อย:</strong> ทุกครั้งที่เริ่มงาน Claude เช็กคลังให้เอง ถ้ามีเวอร์ชันใหม่ของเพื่อนจะอัปเดตให้ (หรือรวมกับที่เราแก้ค้างไว้ทันที) ระหว่างแก้สกิล Claude แค่จดไว้ พอทำงานจบ 1 เรื่องค่อยถามว่า "ส่งรวมเป็นเวอร์ชันใหม่ไหม" ถ้ามีคนส่งเวอร์ชันใหม่กว่าระหว่างที่เราแก้ ให้ Claude รวมงานก่อนส่ง ไม่มีของใครหาย</li>
                     <li><strong>ใช้ claude.ai:</strong> กด "ดาวน์โหลด zip" แล้วอัปโหลดในหน้า Settings › Capabilities › Skills</li>
                 </ol>
             </div>
+            <p class="skill-hint" id="skills-hint" role="status" hidden><i class="fas fa-circle-exclamation" aria-hidden="true"></i> ถ้ากดแล้วไม่มีหน้าต่างของตัวช่วยเด้งขึ้นมา: เครื่องนี้ยังไม่ได้ติดตั้งตัวช่วย ให้ดับเบิลคลิกไฟล์ <strong>ติดตั้งครั้งแรก.cmd</strong> ในแฟ้ม 4.คลังสกิล ของ Google Drive ก่อน (ปุ่มใช้ได้เฉพาะคอมพิวเตอร์ Windows)</p>
             <div id="skills-list" class="skills-list"></div>
         </section>
 
@@ -2562,7 +2566,7 @@ initCalendar();
     <script src="ideas.js?v=2"></script>
     <script src="trends.js?v=6"></script>
     <script src="drive.js?v=3"></script>
-    <script src="skills.js?v=2"></script>
+    <script src="skills.js?v=3"></script>
     <script src="christmas.js?v=1"></script>
     <script src="publish-rules.js?v=2"></script>
     <script src="publisher-storage.js?v=1"></script>

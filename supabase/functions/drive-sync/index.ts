@@ -259,7 +259,7 @@ export async function listSkills(deps: Deps, now: number) {
       const files = await children(dir.id);
       const zips = new Map(files.filter(f => f.name.endsWith('.zip')).map(f => [f.name, f]));
       const issues: string[] = [];
-      let info = { title: '', about: '', kind: 'work' };
+      let info: { title: string; about: string; kind: string; maintainers: string[] } = { title: '', about: '', kind: 'work', maintainers: [] };
       const versions: { version: number; based_on: number | null; author: string; notes: string; published_at: string; file_count: number | null; size: number; link: string; has_image: boolean }[] = [];
       const re = new RegExp('^' + dir.name + '_v(\\d{1,5})\\.json$');
       const jsons = files.filter(f => re.test(f.name)).sort((a, b) => Number(b.name.match(re)![1]) - Number(a.name.match(re)![1])).slice(0, 40);
@@ -274,7 +274,9 @@ export async function listSkills(deps: Deps, now: number) {
           published_at: clip(m.published_at, 30), file_count: Number.isInteger(m.file_count) ? m.file_count : null, size: Number(zip.size || 0),
           link: driveLink(zip), has_image: files.some(f => img.test(f.name) && Number(f.size || 0) <= SKILL_IMAGE_MAX) });
         // Thai name/description come from the newest version that has them.
-        if (!info.title && clip(m.title, 80)) info = { title: clip(m.title, 80), about: clip(m.about, 600), kind: m.kind === 'tool' ? 'tool' : 'work' };
+        if (!info.title && clip(m.title, 80)) info = { title: clip(m.title, 80), about: clip(m.about, 600), kind: m.kind === 'tool' ? 'tool' : 'work', maintainers: info.maintainers };
+        // Who may send new versions: the newest version that names them.
+        if (!info.maintainers.length && Array.isArray(m.maintainers)) info.maintainers = m.maintainers.filter((x: unknown) => typeof x === 'string' && x.trim()).slice(0, 10).map((x: string) => x.trim().slice(0, 40));
       }
       // Two people saving the same version through Drive leaves copies like "x_v4 (1).zip".
       if (files.some(f => / \(\d+\)\.(zip|json)$/.test(f.name))) issues.push('มีไฟล์ซ้ำ (ส่งพร้อมกัน 2 คน) ให้คนส่งทีหลังรวมงานแล้วส่งใหม่');
