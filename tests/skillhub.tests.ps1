@@ -213,6 +213,44 @@ try {
         if ($r.Out.candidates_dir) { Remove-Item -LiteralPath $r.Out.candidates_dir -Recurse -Force -ErrorAction SilentlyContinue }
     } else { Write-Host '  skip (no ffmpeg on this computer)' }
 
+    Write-Host 'new skill from a zip'
+    Add-Type -AssemblyName System.IO.Compression
+    function MakeZip([string]$path, [hashtable]$entries) {
+        $fs = [IO.File]::Open($path, 'Create'); $za = New-Object IO.Compression.ZipArchive($fs, [IO.Compression.ZipArchiveMode]::Create)
+        foreach ($k in $entries.Keys) { $w = New-Object IO.StreamWriter($za.CreateEntry($k).Open(), $utf8); $w.Write($entries[$k]); $w.Dispose() }
+        $za.Dispose(); $fs.Dispose()
+    }
+    $zipOk = Join-Path $root 'zip-skill-v1.zip'
+    MakeZip $zipOk @{
+        'pack/zip-skill/SKILL.md' = "---`nname: zip-skill`ndescription: `"ทำคลิป 'ทดสอบ'`"`n---`nขั้นตอน`n"
+        'pack/zip-skill/LICENSE.txt' = "Zip Skill by someone`nห้ามขาย`n"
+        'pack/zip-skill/scripts/run.mjs' = "console.log(1)`n"
+        'pack/zip-skill/node_modules/big/index.js' = "module.exports = 1`n"
+    }
+    $r = Hub 'บอม' @('import', '-Zip', $zipOk, '-DryRun')
+    Check ($r.Code -eq 0 -and $r.Out.skill -eq 'zip-skill' -and $r.Out.license_file -eq 'LICENSE.txt' -and $r.Out.files -eq 3 -and $r.Out.about -eq "ทำคลิป 'ทดสอบ'" -and -not (Test-Path (SkillDir 'บอม' 'zip-skill'))) 'zip check: finds the skill inside a folder, license, skips node_modules, installs nothing' $r.Text
+    $r = Hub 'บอม' @('import', '-Zip', $zipOk)
+    Check ($r.Code -eq 0 -and (Test-Path (Join-Path (SkillDir 'บอม' 'zip-skill') 'scripts\run.mjs')) -and -not (Test-Path (Join-Path (SkillDir 'บอม' 'zip-skill') 'node_modules'))) 'zip installs on this computer' $r.Text
+    Check (-not (Test-Path (Join-Path $hub 'zip-skill'))) 'zip install does not send to the hub'
+    $r = Hub 'บอม' @('import', '-Zip', $zipOk)
+    Check ($r.Code -eq 3) 'zip refuses to replace an installed skill without -Force' $r.Text
+    Add-Content -LiteralPath (Join-Path (SkillDir 'บอม' 'zip-skill') 'SKILL.md') -Value 'แก้เอง' -Encoding UTF8
+    $r = Hub 'บอม' @('import', '-Zip', $zipOk, '-Force')
+    Check ($r.Code -eq 0 -and $r.Out.backup -and (Get-Content -Raw -Encoding UTF8 (Join-Path $r.Out.backup 'SKILL.md')) -match 'แก้เอง') 'zip -Force replaces and backs up the old copy' $r.Text
+    $r = Hub 'บอม' @('publish', 'zip-skill', '-Notes', 'แรก', '-NoImage')
+    Check ($r.Code -eq 0 -and $r.Out.version -eq 1) 'zip skill sent to the hub as v1' $r.Text
+    $r = Hub 'บอม' @('import', '-Zip', $zipOk, '-DryRun')
+    Check ($r.Code -eq 1 -and $r.Out.in_hub -eq $true) 'zip of a skill already in the hub is refused' $r.Text
+    $zipNo = Join-Path $root 'no-skill.zip'; MakeZip $zipNo @{ 'readme.txt' = 'x' }
+    $r = Hub 'บอม' @('import', '-Zip', $zipNo, '-DryRun')
+    Check ($r.Code -eq 1 -and $r.Text -match 'SKILL.md') 'zip without SKILL.md is refused' $r.Text
+    $zipEvil = Join-Path $root 'evil.zip'; MakeZip $zipEvil @{ 'evil-skill/SKILL.md' = "---`nname: evil-skill`ndescription: x`n---`n"; '../../escaped.txt' = 'x' }
+    $r = Hub 'บอม' @('import', '-Zip', $zipEvil, '-DryRun')
+    Check ($r.Code -eq 1 -and -not (Test-Path (Join-Path ([IO.Path]::GetTempPath()) 'escaped.txt'))) 'zip with paths outside its folder is refused' $r.Text
+    $zipKey = Join-Path $root 'key.zip'; MakeZip $zipKey @{ 'key-skill/SKILL.md' = "---`nname: key-skill`ndescription: x`n---`n"; 'key-skill/a.md' = 'k = sk-ant-api03-abcdefghijklmnopqrstuvwxyz0123' }
+    $r = Hub 'บอม' @('import', '-Zip', $zipKey)
+    Check ($r.Code -eq 1 -and -not (Test-Path (SkillDir 'บอม' 'key-skill')) -and $r.Text -notmatch 'abcdefghij') 'zip with a secret is refused, nothing installed' $r.Text
+
     Write-Host 'web button links'
     foreach ($ok in @(@('teamflow-skill:install/demo-skill', 'install', 'demo-skill', 0), @('teamflow-skill:install/demo-skill/v3', 'install', 'demo-skill', 3), @('teamflow-skill://publish/demo-skill/', 'publish', 'demo-skill', 0), @('teamflow-skill:new', 'new', '', 0))) {
         $r = Hub 'บอม' @('link', '-Url', $ok[0], '-DryRun')

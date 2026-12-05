@@ -46,10 +46,38 @@
         a.append(el('i', 'fas ' + icon), document.createTextNode(' ' + label));
         return a;
     }
+    // The browser cannot see which version is on this computer, so it remembers the version last
+    // installed from this browser. Until that reaches the newest one, the install button stands out.
+    const SEEN = 'teamflow-skill-installed:';
+    function installedHere(name) {
+        try { return Number(localStorage.getItem(SEEN + name)) || 0; } catch { return 0; }
+    }
+    function rememberInstall(name, version) {
+        try { localStorage.setItem(SEEN + name, String(version)); } catch { /* private mode: no memory */ }
+    }
+    function installButton(s, latest) {
+        const isNew = installedHere(s.name) < latest.version;
+        const a = hubButton('install', s.name, 0, isNew ? 'มีอัปเดตใหม่ v' + latest.version + ' · ติดตั้งเลย' : 'ติดตั้ง / อัปเดต', isNew ? 'fa-circle-arrow-down' : 'fa-download', !isNew);
+        a.dataset.skill = s.name; a.dataset.version = String(latest.version);
+        if (isNew) { a.classList.add('skill-update-new'); a.title = 'ในคลังมี v' + latest.version + ' ที่เครื่องนี้ยังไม่ได้กดติดตั้ง'; }
+        return a;
+    }
+    function markInstalled(a) {
+        const name = a.dataset.skill, version = Number(a.dataset.version);
+        if (!name || !version) return;
+        const before = installedHere(name);
+        rememberInstall(name, version);
+        // Going back to an older version: redraw so the newest one stands out again.
+        if (version < before) { setTimeout(draw, 0); return; }
+        if (!a.classList.contains('skill-update-new')) return;
+        a.classList.remove('skill-update-new'); a.classList.add('btn-primary'); a.removeAttribute('title');
+        a.replaceChildren(el('i', 'fas fa-download'), document.createTextNode(' ติดตั้ง / อัปเดต'));
+    }
     function watchHubLinks(scope) {
         scope.addEventListener('click', e => {
             const a = e.target.closest && e.target.closest('a.skill-hub-link');
             if (!a || !a.href) return;
+            markInstalled(a);
             const note = $('skills-hint');
             if (note) note.hidden = true;
             clearTimeout(hintTimer);
@@ -124,7 +152,7 @@
                 card.append(notes);
             }
             const actions = el('div', 'skill-actions');
-            actions.append(hubButton('install', s.name, 0, 'ติดตั้ง / อัปเดต', 'fa-download', true), hubButton('publish', s.name, 0, 'ส่งเวอร์ชันใหม่', 'fa-cloud-arrow-up', false));
+            actions.append(installButton(s, latest), hubButton('publish', s.name, 0, 'ส่งเวอร์ชันใหม่', 'fa-cloud-arrow-up', false));
             // Helper tools run scripts on the computer, so a claude.ai upload would not work.
             if (!isTool) actions.append(link(latest.link, 'ดาวน์โหลด zip (claude.ai)'));
             card.append(actions);
@@ -140,7 +168,9 @@
                 const text = el('div', 'skill-version-text');
                 text.append(el('strong', '', 'v' + v.version), document.createTextNode(' · ' + (v.author || '—') + ' · ' + thaiDate(v.published_at) + (v.notes ? ' — ' + v.notes : '') + ' '));
                 if (!isTool) text.append(link(v.link, 'zip'), document.createTextNode(' '));
-                text.append(hubButton('install', s.name, v.version, 'ย้อนไปเวอร์ชันนี้', 'fa-clock-rotate-left', false));
+                const back = hubButton('install', s.name, v.version, 'ย้อนไปเวอร์ชันนี้', 'fa-clock-rotate-left', false);
+                back.dataset.skill = s.name; back.dataset.version = String(v.version);
+                text.append(back);
                 li.append(text);
                 if (v.has_image) pics.push([li, v]);
                 list.append(li);
