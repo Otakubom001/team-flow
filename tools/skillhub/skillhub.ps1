@@ -13,7 +13,8 @@
   note <สกิล> -Notes "..."         จดว่าแก้อะไร (ยังไม่ส่ง) ไว้รวมเป็นบันทึกของเวอร์ชันถัดไป (HUB-PENDING.md)
   check <สกิล>                    ตรวจสกิลในเครื่องก่อนส่ง
   changes <สกิล>                  ไฟล์ไหนเพิ่ม/แก้/ลบ เทียบกับเวอร์ชันที่ติดตั้งไว้ (ให้ Claude สรุปว่าแก้อะไร)
-  preview <สกิล>                  ภาพประกอบที่จะแนบไปกับเวอร์ชันใหม่ (จาก -Image หรือปกเรื่องล่าสุด)
+  preview <สกิล>                  ภาพประกอบที่จะแนบไปกับเวอร์ชันใหม่ (จาก -Image, ภาพฉากจากคลิปเรื่องล่าสุด หรือปกเรื่องล่าสุด)
+  edit <สกิล> -Version N [-Notes "..." | -ClearNotes] [-Image ภาพ | -NoImage]   แก้บันทึก/ภาพของเวอร์ชันที่ส่งไปแล้ว (ผู้ดูแล)
   publish <สกิล> [-Notes "..."] [-Author "ชื่อ"] [-Image ภาพ | -NoImage]
                                   ส่งเป็นเวอร์ชันใหม่ (ต้องแก้ต่อจากเวอร์ชันล่าสุด) ชื่อคนส่งจำไว้หลังส่งครั้งแรก
   HUB-INFO.json ในแฟ้มสกิล: ชื่อ/คำอธิบายภาษาไทยที่แสดงบนเว็บ ประเภท (work/tool) และ preview = "latest-story-cover"
@@ -27,13 +28,14 @@
 #>
 [CmdletBinding()]
 param(
-    [Parameter(Position = 0)][ValidateSet('status', 'sync', 'note', 'link', 'register', 'check', 'changes', 'preview', 'publish', 'install', 'prepare-merge', 'mark-merged')][string]$Command = 'status',
+    [Parameter(Position = 0)][ValidateSet('status', 'sync', 'note', 'link', 'register', 'edit', 'check', 'changes', 'preview', 'publish', 'install', 'prepare-merge', 'mark-merged')][string]$Command = 'status',
     [Parameter(Position = 1)][string]$Skill = '',
     [int]$Version = 0,
     [string]$Notes = '',
     [string]$Author = $env:TEAMFLOW_NAME,
     [string]$Image = '',
     [switch]$NoImage,
+    [switch]$ClearNotes,
     [switch]$Force,
     [string]$Url = '',
     [switch]$DryRun,
@@ -248,28 +250,70 @@ function Get-Maintainers($latest) {
     return , @($Admins)
 }
 
-# Newest story cover in "1.การ์ตูนเรื่องสั้น AI" (next to the hub in WORK 🎬), also inside its "ลงแล้ว" folder.
-function Find-LatestCover([string]$hub) {
+# Story folders in "1.การ์ตูนเรื่องสั้น AI" (next to the hub in WORK 🎬), also inside its "ลงแล้ว" folder, newest number first.
+function Get-StoryDirs([string]$hub) {
     $parent = Split-Path $hub -Parent
     $stories = Get-ChildItem -LiteralPath $parent -Directory -ErrorAction SilentlyContinue | Where-Object { $_.Name.Trim() -like "$StoryFolderName*" } | Select-Object -First 1
-    if (-not $stories) { return $null }
+    if (-not $stories) { return @() }
     $dirs = @(Get-ChildItem -LiteralPath $stories.FullName -Directory -ErrorAction SilentlyContinue)
     foreach ($p in @($dirs | Where-Object { $_.Name -match 'ลง(แ|เเ)ล้ว' })) { $dirs += @(Get-ChildItem -LiteralPath $p.FullName -Directory -ErrorAction SilentlyContinue) }
-    $best = $null; $bestNo = -1
-    foreach ($d in $dirs) {
-        $m = [regex]::Match($d.Name, '^\s*(\d+)\s*\.')
-        if (-not $m.Success -or [int]$m.Groups[1].Value -eq 0 -or [int]$m.Groups[1].Value -le $bestNo) { continue }
-        $pics = @(Get-ChildItem -LiteralPath $d.FullName -File -ErrorAction SilentlyContinue | Where-Object { $_.Extension -match '^\.(png|jpe?g)$' -and $_.Name -like 'ปก*' })
-        $pick = @($pics | Where-Object { $_.Name -like '*YouTube*' }) + $pics | Select-Object -First 1
-        if ($pick) { $best = $pick; $bestNo = [int]$m.Groups[1].Value }
-    }
-    return $best
+    return @($dirs | ForEach-Object {
+        $m = [regex]::Match($_.Name, '^\s*(\d+)\s*\.')
+        if ($m.Success -and [int]$m.Groups[1].Value -gt 0) { [pscustomobject]@{ No = [int]$m.Groups[1].Value; Dir = $_ } }
+    } | Sort-Object No -Descending | ForEach-Object { $_.Dir })
 }
 
+function Find-LatestCover([string]$hub) {
+    foreach ($d in (Get-StoryDirs $hub)) {
+        $pics = @(Get-ChildItem -LiteralPath $d.FullName -File -ErrorAction SilentlyContinue | Where-Object { $_.Extension -match '^\.(png|jpe?g)$' -and $_.Name -like 'ปก*' })
+        $pick = @($pics | Where-Object { $_.Name -like '*YouTube*' }) + $pics | Select-Object -First 1
+        if ($pick) { return $pick }
+    }
+    return $null
+}
+
+function Find-Ffmpeg([string]$name) {
+    $c = Get-Command $name -ErrorAction SilentlyContinue
+    if ($c) { return $c.Source }
+    $w = Get-ChildItem (Join-Path $env:LOCALAPPDATA 'Microsoft\WinGet\Packages') -Recurse -Filter ($name + '.exe') -ErrorAction SilentlyContinue | Select-Object -First 1
+    if ($w) { return $w.FullName }
+    return ''
+}
+
+# Scene pictures from the newest story's horizontal clip: 8 frames spread through the story (titles at the
+# very start and end are skipped). The one with the most detail (largest file: characters + background) is
+# the default; people pick another in the window, Claude by looking at them.
+function Get-SceneCandidates([string]$hub) {
+    $ff = Find-Ffmpeg 'ffmpeg'; $fp = Find-Ffmpeg 'ffprobe'
+    if (-not $ff -or -not $fp) { return [pscustomobject]@{ Files = @(); Reason = 'เครื่องนี้ไม่มีโปรแกรม ffmpeg (ใช้ดึงภาพจากคลิป) เลือกรูปเองได้' } }
+    foreach ($d in (Get-StoryDirs $hub)) {
+        $mp4 = Get-ChildItem -LiteralPath $d.FullName -File -Filter '*.mp4' -ErrorAction SilentlyContinue | Where-Object { $_.Name -like '*แนวนอน*' } | Select-Object -First 1
+        if (-not $mp4) { continue }
+        $dur = 0.0
+        try { $dur = [double]::Parse(((& $fp -v error -show_entries format=duration -of csv=p=0 $mp4.FullName) | Select-Object -First 1), [Globalization.CultureInfo]::InvariantCulture) } catch { }
+        if ($dur -le 5) { continue }
+        $out = New-TempDir 'scenes'
+        $files = New-Object System.Collections.Generic.List[string]
+        for ($i = 0; $i -lt 8; $i++) {
+            $at = [string]::Format([Globalization.CultureInfo]::InvariantCulture, '{0:0.00}', $dur * (0.12 + 0.76 * $i / 7))
+            $f = Join-Path $out ('scene' + $i + '.jpg')
+            & $ff -v error -y -ss $at -i $mp4.FullName -frames:v 1 -q:v 3 -vf 'scale=1280:-2' $f 2>$null
+            if (Test-Path -LiteralPath $f) { $files.Add($f) }
+        }
+        if ($files.Count) {
+            $best = $files | Sort-Object { (Get-Item -LiteralPath $_).Length } -Descending | Select-Object -First 1
+            return [pscustomobject]@{ Files = @($files); Best = $best; Story = $d.Name.Trim(); Reason = '' }
+        }
+    }
+    return [pscustomobject]@{ Files = @(); Reason = 'ไม่เจอคลิปแนวนอนของเรื่องล่าสุด เลือกรูปเองได้' }
+}
 # A web-sized JPEG copy of the picture (max 1280 px wide), so the page loads fast.
 function Save-Preview([string]$src, [string]$dest) {
     Add-Type -AssemblyName System.Drawing
-    $img = [Drawing.Image]::FromFile($src)
+    # Drive folder names can end with a space, which System.Drawing cannot open: read a plain temp copy.
+    $copy = Join-Path ([IO.Path]::GetTempPath()) ('skillhub-img-' + [guid]::NewGuid().ToString('N') + [IO.Path]::GetExtension($src))
+    Copy-Item -LiteralPath $src -Destination $copy
+    try { $img = [Drawing.Image]::FromFile($copy) } catch { Remove-Item -LiteralPath $copy -Force -ErrorAction SilentlyContinue; throw 'เปิดไฟล์ภาพไม่ได้' }
     try {
         $scale = [math]::Min(1.0, 1280.0 / [math]::Max($img.Width, 1))
         $w = [int][math]::Max(1, [math]::Round($img.Width * $scale)); $h = [int][math]::Max(1, [math]::Round($img.Height * $scale))
@@ -283,7 +327,7 @@ function Save-Preview([string]$src, [string]$dest) {
             $q.Param[0] = New-Object Drawing.Imaging.EncoderParameter ([Drawing.Imaging.Encoder]::Quality), ([long]82)
             $bmp.Save($dest, $codec, $q)
         } finally { $bmp.Dispose() }
-    } finally { $img.Dispose() }
+    } finally { $img.Dispose(); Remove-Item -LiteralPath $copy -Force -ErrorAction SilentlyContinue }
     if ((Get-Item -LiteralPath $dest).Length -gt 1.4MB) { Remove-Item -LiteralPath $dest -Force; throw 'ภาพใหญ่เกินไปหลังย่อแล้ว' }
 }
 
@@ -295,6 +339,7 @@ function Resolve-PreviewSource([string]$hub, $info) {
         return (Resolve-Path -LiteralPath $Image).ProviderPath
     }
     if ($info.preview -eq 'latest-story-cover') { $c = Find-LatestCover $hub; if ($c) { return $c.FullName } }
+    if ($info.preview -eq 'latest-story-scene') { $sc = Get-SceneCandidates $hub; if ($sc.Files.Count) { return $sc.Best } }
     return $null
 }
 
@@ -415,7 +460,7 @@ function Add-AuthorBox($form, [int]$y) {
     $c.Text = [string](Prop (Get-Config) 'author' '')
     $form.Controls.Add($c); return $c
 }
-function Add-Picture($form, [string]$path, [int]$y) {
+function Add-Picture($form, [string]$path, [int]$y, $candidates = @()) {
     $box = New-Object Windows.Forms.PictureBox; $box.Location = New-Object Drawing.Point(16, $y); $box.Size = New-Object Drawing.Size(256, 144)
     $box.SizeMode = 'Zoom'; $box.BorderStyle = 'FixedSingle'
     $check = New-Object Windows.Forms.CheckBox; $check.Location = New-Object Drawing.Point(286, $y); $check.Size = New-Object Drawing.Size(300, 26); $check.Text = 'แนบภาพนี้เป็นภาพตัวอย่าง'
@@ -436,6 +481,14 @@ function Add-Picture($form, [string]$path, [int]$y) {
         if ($d.ShowDialog() -eq 'OK') { & $show $d.FileName }
     }.GetNewClosure())
     $form.Controls.AddRange(@($box, $check, $pick, $name))
+    $x = 16
+    foreach ($c in @($candidates | Select-Object -First 8)) {
+        $t = New-Object Windows.Forms.PictureBox; $t.Location = New-Object Drawing.Point($x, ($y + 150)); $t.Size = New-Object Drawing.Size(72, 40)
+        $t.SizeMode = 'Zoom'; $t.BorderStyle = 'FixedSingle'; $t.Cursor = [Windows.Forms.Cursors]::Hand; $t.Tag = [string]$c
+        try { $bytes = [IO.File]::ReadAllBytes([string]$c); $t.Image = [Drawing.Image]::FromStream((New-Object IO.MemoryStream(, $bytes))) } catch { }
+        $t.Add_Click({ param($s, $e) & $show ([string]$s.Tag) }.GetNewClosure())
+        $form.Controls.Add($t); $x += 76
+    }
     & $show $path
     return $state
 }
@@ -470,7 +523,9 @@ function Show-Publish([string]$name, [bool]$isNew = $false) {
     $title = $name; if ($pv.Out.PSObject.Properties['title'] -and $pv.Out.title) { $title = $pv.Out.title }
     $next = 1; if ($row) { $next = [int]$row.latest_version + 1 }
 
-    $form = New-Form ('ส่ง ' + $title + ' v' + $next + ' ขึ้นคลัง') 640 470
+    $cands = @(); if ($pv.Out.PSObject.Properties['candidates']) { $cands = @($pv.Out.candidates) }
+    $extra = $(if ($cands.Count) { 50 } else { 0 })
+    $form = New-Form ('ส่ง ' + $title + ' v' + $next + ' ขึ้นคลัง') 640 (470 + $extra)
     [void](New-Label $form ($title + '  (' + $name + ')  →  v' + $next) 16 14 600 26 $true)
     [void](New-Label $form 'เวอร์ชันนี้เปลี่ยนอะไร (คนในทีมจะเห็นข้อความนี้บนเว็บ)' 16 48 600)
     $notes = New-Object Windows.Forms.TextBox; $notes.Multiline = $true; $notes.ScrollBars = 'Vertical'
@@ -479,18 +534,22 @@ function Show-Publish([string]$name, [bool]$isNew = $false) {
     if (-not $notes.Text -and $isNew) { $notes.Text = '- เวอร์ชันแรกในคลัง' }
     $form.Controls.Add($notes)
     $form.Add_Shown({ $notes.SelectionStart = $notes.TextLength; $notes.SelectionLength = 0 }.GetNewClosure())
-    $pic = Add-Picture $form $(if ($pv.Out.PSObject.Properties['image']) { [string]$pv.Out.image } else { '' }) 196
-    $author = Add-AuthorBox $form 356
-    [void](Add-Buttons $form 'ส่งขึ้นคลัง' 420)
+    $pic = Add-Picture $form $(if ($pv.Out.PSObject.Properties['image']) { [string]$pv.Out.image } else { '' }) 196 $cands
+    $author = Add-AuthorBox $form (356 + $extra)
+    [void](Add-Buttons $form 'ส่งขึ้นคลัง' (420 + $extra))
+    $ok = $false
     while ($true) {
-        if ($form.ShowDialog() -ne 'OK') { return }
-        if (-not $notes.Text.Trim()) { Show-Box 'เขียนสั้นๆ ว่าเวอร์ชันนี้เปลี่ยนอะไร' 'warn'; continue }
+        if ($form.ShowDialog() -ne 'OK') { break }
         if (-not $author.Text.Trim()) { Show-Box 'ใส่ชื่อคนส่ง' 'warn'; continue }
-        break
+        if (-not $notes.Text.Trim() -and -not (Ask-Box ('ยังไม่ได้เขียนว่าเวอร์ชันนี้เปลี่ยนอะไรในผลงาน (เช่น มุมกล้อง ท่าทางตัวละคร ลายเส้น)' + "`n`n" + 'ถ้าไม่มีอะไรที่เห็นในผลงานเปลี่ยน ก็ส่งได้เลย ส่งเลยไหม?'))) { continue }
+        $ok = $true; break
     }
+    if ($pv.Out.PSObject.Properties['candidates_dir'] -and $pv.Out.candidates_dir -and -not ($ok -and $pic.Check.Checked -and $pic.Path -like ([string]$pv.Out.candidates_dir + '*'))) { Remove-Item -LiteralPath ([string]$pv.Out.candidates_dir) -Recurse -Force -ErrorAction SilentlyContinue }
+    if (-not $ok) { return }
     $a = @('publish', $name, '-Notes', $notes.Text.Trim(), '-Author', $author.Text.Trim())
     if ($pic.Check.Checked -and $pic.Path) { $a += @('-Image', $pic.Path) } else { $a += '-NoImage' }
     $r = Invoke-Self $a
+    if ($pv.Out.PSObject.Properties['candidates_dir'] -and $pv.Out.candidates_dir) { Remove-Item -LiteralPath ([string]$pv.Out.candidates_dir) -Recurse -Force -ErrorAction SilentlyContinue }
     if ($r.Code -eq 0 -and $r.Out.PSObject.Properties['version']) { Show-Box ('ส่ง ' + $title + ' v' + $r.Out.version + ' ขึ้นคลังแล้ว' + "`n`nโปรแกรม Google Drive จะอัปโหลดให้ภายในไม่กี่นาที แล้วหน้าเว็บคลังสกิลจะแสดงเวอร์ชันนี้") }
     elseif ($r.Code -eq 2) { Show-Box ('มีคนส่งเวอร์ชันใหม่กว่าก่อน ให้ Claude รวมงานก่อน โดยบอก Claude ว่า "รวมสกิล ' + $name + ' กับเวอร์ชันล่าสุดในคลัง"') 'warn' }
     else { Show-Box ('ส่งไม่สำเร็จ: ' + $r.Out.error) 'error' }
@@ -662,9 +721,55 @@ switch ($Command) {
         $local = Get-LocalState $Skill
         if (-not $local.Installed) { Fail 1 ('ไม่มีสกิล ' + $Skill + ' ในเครื่อง') }
         $info = Get-HubInfo $local.Dir
-        $src = Resolve-PreviewSource $hub $info
-        $Script:Out.title = $info.title; $Script:Out.kind = $info.kind; $Script:Out.image = $src
-        if ($src) { Say ('ภาพที่จะแนบ: ' + $src) } else { Say 'ไม่มีภาพแนบ (ใส่ -Image "ไฟล์ภาพ" ได้)' }
+        $Script:Out.title = $info.title; $Script:Out.kind = $info.kind; $Script:Out.candidates = @()
+        if (-not $Image -and $info.preview -eq 'latest-story-scene') {
+            # Several scene pictures to choose from (temp files: delete the folder when done).
+            $sc = Get-SceneCandidates $hub
+            $Script:Out.candidates = @($sc.Files); $Script:Out.image = $(if ($sc.Files.Count) { $sc.Best } else { '' })
+            if ($sc.Files.Count) { $Script:Out.story = $sc.Story; $Script:Out.candidates_dir = Split-Path $sc.Best -Parent } else { $Script:Out.note = $sc.Reason }
+        } else { $Script:Out.image = Resolve-PreviewSource $hub $info }
+        if ($Script:Out.image) { Say ('ภาพที่จะแนบ: ' + $Script:Out.image) } else { Say 'ไม่มีภาพแนบ (ใส่ -Image "ไฟล์ภาพ" ได้)' }
+        foreach ($c in $Script:Out.candidates) { Say ('  ตัวเลือก: ' + $c) }
+        Finish 0
+    }
+
+    'edit' {
+        # Fix the notes or the picture of a version already sent (maintainers only). The skill files never change.
+        $hub = Find-Hub
+        if (-not $Version) { Fail 1 'บอกเวอร์ชันด้วย -Version N' }
+        if (-not $Author) { $Author = [string](Prop (Get-Config) 'author' '') }
+        $versions = Get-HubVersions $hub $Skill
+        $entry = $versions | Where-Object { $_.Version -eq $Version } | Select-Object -First 1
+        if (-not $entry) { Fail 1 ('ไม่มี ' + $Skill + ' v' + $Version + ' ในคลัง') }
+        $maintainers = Get-Maintainers (Get-Latest $versions)
+        if ($maintainers -notcontains $Author.Trim()) { Fail 4 ('แก้ได้เฉพาะผู้ดูแล: ' + ($maintainers -join ', ')) @{ maintainers = $maintainers } }
+        if (-not $Image -and -not $ClearNotes -and -not $Notes -and -not $NoImage) { Fail 1 'บอกว่าจะแก้อะไร: -Notes "..." / -ClearNotes / -Image ภาพ / -NoImage' }
+        $jsonPath = Join-Path (Join-Path $hub $Skill) ($Skill + '_v' + $Version + '.json')
+        $man = [ordered]@{}; foreach ($pp in $entry.Manifest.PSObject.Properties) { $man[$pp.Name] = $pp.Value }
+        if ($ClearNotes) { $man.notes = '' } elseif ($Notes) { $man.notes = $Notes.Trim() }
+        $imgName = $Skill + '_v' + $Version + '.jpg'
+        if ($Image) {
+            $src = Resolve-PreviewSource $hub ([pscustomobject]@{ preview = '' })
+            $tmp = Join-Path ([IO.Path]::GetTempPath()) ('skillhub-edit-' + [guid]::NewGuid().ToString('N') + '.jpg')
+            try { Save-Preview $src $tmp } catch { Fail 1 ('ทำภาพประกอบไม่ได้: ' + $_.Exception.Message) }
+            Copy-Item -LiteralPath $tmp -Destination (Join-Path (Join-Path $hub $Skill) $imgName) -Force
+            Remove-Item -LiteralPath $tmp -Force
+            $man.image = $imgName; $man.image_from = Split-Path $src -Leaf
+        } elseif ($NoImage) {
+            Remove-Item -LiteralPath (Join-Path (Join-Path $hub $Skill) $imgName) -Force -ErrorAction SilentlyContinue
+            $man.Remove('image'); $man.Remove('image_from')
+        }
+        if ($man.Contains('maintainers')) { $l = New-Object System.Collections.Generic.List[string]; foreach ($o in @($man.maintainers)) { $l.Add([string]$o) }; $man.maintainers = $l }
+        $man.edited_by = $Author.Trim(); $man.edited_at = (Get-Date).ToUniversalTime().ToString('yyyy-MM-ddTHH:mm:ssZ')
+        Write-Json $jsonPath $man
+        # Keep this computer's copy of the version file in step when it is that version.
+        $local = Get-LocalState $Skill
+        if ($local.Installed -and $local.Version -eq $Version) {
+            $lm = Read-Json (Join-Path $local.Dir $ManifestName)
+            if ($lm) { $lm | Add-Member -NotePropertyName notes -NotePropertyValue $man.notes -Force; Write-Json (Join-Path $local.Dir $ManifestName) $lm }
+        }
+        $Script:Out.version = $Version; $Script:Out.notes = $man.notes; $Script:Out.image = $(if ($man.Contains('image')) { $man.image } else { '' })
+        Say ('แก้บันทึก/ภาพของ ' + $Skill + ' v' + $Version + ' แล้ว') 'Green'
         Finish 0
     }
 
@@ -701,7 +806,7 @@ switch ($Command) {
         $local = Get-LocalState $Skill
         # No -Notes: the edits noted along the way become this version's notes.
         if (-not $Notes -and $local.Installed) { $Notes = ((Get-Pending $local.Dir) | ForEach-Object { '- ' + ($_ -replace '^\s*-\s*(\d{4}-\d\d-\d\d\s+)?', '') }) -join "`n" }
-        if (-not $Notes) { Fail 1 'ใส่ว่าแก้อะไรด้วย -Notes "..."' }
+        # No notes is fine: only changes people can see in the work are written down (system changes are not).
         if (-not $local.Installed) { Fail 1 ('ไม่มีสกิล ' + $Skill + ' ในเครื่อง (' + $local.Dir + ')') }
         $problems = Test-Skill $local.Dir $Skill
         if ($problems.Count) { Fail 1 ('สกิลยังส่งไม่ได้: ' + ($problems -join ' | ')) @{ problems = @($problems) } }
@@ -743,7 +848,10 @@ switch ($Command) {
             published_at = (Get-Date).ToUniversalTime().ToString('yyyy-MM-ddTHH:mm:ssZ'); hash = $local.Hash; file_count = $files.Count; size = $size }
         if ($info.title) { $manifest.title = $info.title; $manifest.about = $info.about; $manifest.kind = $info.kind }
         # Only an admin can change who maintains a skill; everyone else keeps the current list.
-        $manifest.maintainers = $(if ($Admins -contains $Author.Trim() -and $info.maintainers.Count) { $info.maintainers } else { $maintainers })
+        # (kept as a real list: PowerShell would otherwise save a one-name list as plain text)
+        $newOwners = New-Object System.Collections.Generic.List[string]
+        foreach ($o in $(if ($Admins -contains $Author.Trim() -and $info.maintainers.Count) { $info.maintainers } else { $maintainers })) { $newOwners.Add([string]$o) }
+        $manifest.maintainers = $newOwners
         $stage = New-TempDir 'publish'
         try {
             Copy-SkillFiles $local.Dir (Join-Path $stage $Skill)

@@ -183,6 +183,35 @@ try {
     Put (Join-Path (SkillDir 'เพชร' 'own-skill') 'SKILL.md') "---`nname: own-skill`ndescription: x`n---`nx`n"
     $r = Hub 'เพชร' @('publish', 'own-skill', '-Notes', 'x', '-NoImage')
     Check ($r.Code -eq 4 -and -not (Test-Path (Join-Path $hub 'own-skill'))) 'only admins add new skills' $r.Text
+    $raw = Get-Content -Raw -Encoding UTF8 (Join-Path $hub 'web-skill\web-skill_v1.json')
+    Check ($raw -match '"maintainers"\s*:\s*\[') 'one maintainer is still saved as a list' $raw
+
+    Write-Host 'fix a sent version (edit)'
+    $r = Hub 'บอม' @('edit', 'demo-skill', '-Version', '6', '-ClearNotes')
+    $j = Get-Content -Raw -Encoding UTF8 (Join-Path $hub 'demo-skill\demo-skill_v6.json') | ConvertFrom-Json
+    Check ($r.Code -eq 0 -and -not $j.notes -and $j.edited_by -eq 'บอม' -and @($j.maintainers).Count -eq 2) 'maintainer clears the notes of v6' $r.Text
+    Pic (Join-Path $root 'shot.png') 1600 900
+    $r = Hub 'บอม' @('edit', 'demo-skill', '-Version', '6', '-Notes', '- มุมกล้องหลากหลายขึ้น', '-Image', (Join-Path $root 'shot.png'))
+    $j = Get-Content -Raw -Encoding UTF8 (Join-Path $hub 'demo-skill\demo-skill_v6.json') | ConvertFrom-Json
+    Check ($r.Code -eq 0 -and $j.notes -eq '- มุมกล้องหลากหลายขึ้น' -and $j.image -eq 'demo-skill_v6.jpg' -and (Test-Path (Join-Path $hub 'demo-skill\demo-skill_v6.jpg'))) 'maintainer sets new notes and a picture' $r.Text
+    $r = Hub 'เพชร' @('edit', 'web-skill', '-Version', '1', '-ClearNotes')
+    $j = Get-Content -Raw -Encoding UTF8 (Join-Path $hub 'web-skill\web-skill_v1.json') | ConvertFrom-Json
+    Check ($r.Code -eq 4 -and $j.notes -eq 'แรก') 'non-maintainer cannot edit a version' $r.Text
+
+    Write-Host 'scene pictures from the newest clip'
+    $ff = (Get-Command ffmpeg -ErrorAction SilentlyContinue).Source
+    if (-not $ff) { $ff = (Get-ChildItem (Join-Path $env:LOCALAPPDATA 'Microsoft\WinGet\Packages') -Recurse -Filter 'ffmpeg.exe' -ErrorAction SilentlyContinue | Select-Object -First 1).FullName }
+    if ($ff) {
+        $clip = Join-Path $stories '16.เรื่องมีคลิป\เรื่องมีคลิป_แนวนอน.mp4'
+        New-Item -ItemType Directory -Path (Split-Path $clip -Parent) -Force | Out-Null
+        $tmpClip = Join-Path $root 'clip.mp4'
+        $ErrorActionPreference = 'Continue'; & $ff -v error -y -f lavfi -i 'testsrc=duration=8:size=640x360:rate=10' -pix_fmt yuv420p $tmpClip 2>$null; $ErrorActionPreference = 'Stop'
+        Move-Item -LiteralPath $tmpClip -Destination $clip
+        Put (Join-Path (SkillDir 'บอม') 'HUB-INFO.json') '{"title":"สกิลเดโม","preview":"latest-story-scene","maintainers":["บอม","เพชร"]}'
+        $r = Hub 'บอม' @('preview', 'demo-skill')
+        Check ($r.Code -eq 0 -and @($r.Out.candidates).Count -eq 8 -and @($r.Out.candidates) -contains $r.Out.image -and $r.Out.story -eq '16.เรื่องมีคลิป') 'preview offers 8 scene pictures from the newest clip' $r.Text
+        if ($r.Out.candidates_dir) { Remove-Item -LiteralPath $r.Out.candidates_dir -Recurse -Force -ErrorAction SilentlyContinue }
+    } else { Write-Host '  skip (no ffmpeg on this computer)' }
 
     Write-Host 'web button links'
     foreach ($ok in @(@('teamflow-skill:install/demo-skill', 'install', 'demo-skill', 0), @('teamflow-skill:install/demo-skill/v3', 'install', 'demo-skill', 3), @('teamflow-skill://publish/demo-skill/', 'publish', 'demo-skill', 0), @('teamflow-skill:new', 'new', '', 0))) {

@@ -389,7 +389,7 @@ Deno.test('skill library lists versions newest first with who/what, and flags cl
       { id: 'j4', name: 'einil-horror-clips_v4.json', mimeType: 'application/json', size: '300' }], // zip still uploading
   };
   const meta: Record<string, unknown> = {
-    j1: { version: 1, based_on: 0, author: 'บอม', notes: 'เวอร์ชันแรก', published_at: '2026-12-04T10:00:00Z', file_count: 15 },
+    j1: { version: 1, based_on: 0, author: 'บอม', notes: 'เวอร์ชันแรก', published_at: '2026-12-04T10:00:00Z', file_count: 15, maintainers: 'บอม' },
     j2: { version: 2, based_on: 1, author: 'เพชร', notes: '<b>เพิ่มเสียง</b>', published_at: '2026-12-05T10:00:00Z', file_count: 16,
       title: 'เขียนเรื่องผีช่องอีนิล', about: 'เขียนเรื่อง 3 ตอน', kind: 'work', maintainers: ['บอม', ' พลอย ', 5, ''] },
   };

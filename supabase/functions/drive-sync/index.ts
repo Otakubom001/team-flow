@@ -276,7 +276,7 @@ export async function listSkills(deps: Deps, now: number) {
         // Thai name/description come from the newest version that has them.
         if (!info.title && clip(m.title, 80)) info = { title: clip(m.title, 80), about: clip(m.about, 600), kind: m.kind === 'tool' ? 'tool' : 'work', maintainers: info.maintainers };
         // Who may send new versions: the newest version that names them.
-        if (!info.maintainers.length && Array.isArray(m.maintainers)) info.maintainers = m.maintainers.filter((x: unknown) => typeof x === 'string' && x.trim()).slice(0, 10).map((x: string) => x.trim().slice(0, 40));
+        if (!info.maintainers.length && (Array.isArray(m.maintainers) || typeof m.maintainers === 'string')) info.maintainers = [m.maintainers].flat().filter((x: unknown) => typeof x === 'string' && x.trim()).slice(0, 10).map((x: string) => x.trim().slice(0, 40));
       }
       // Two people saving the same version through Drive leaves copies like "x_v4 (1).zip".
       if (files.some(f => / \(\d+\)\.(zip|json)$/.test(f.name))) issues.push('มีไฟล์ซ้ำ (ส่งพร้อมกัน 2 คน) ให้คนส่งทีหลังรวมงานแล้วส่งใหม่');
