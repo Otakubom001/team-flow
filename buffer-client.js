@@ -36,6 +36,8 @@
   }catch(e){$('pub-auth-message').textContent=e.message;}finally{$('pub-auth-form').inert=false;}
  };
  $('pub-signout').onclick=async()=>{await client.auth.signOut({scope:'local'});await refresh();};
+ // The business inbox (inbox.js) reads its tables with this same signed-in session.
+ window.TeamflowAuth={client,refresh};
  window.PublishBuffer={
   ready:()=>!!user,
   owns:item=>!!user&&(!item.publisherId||item.publisherId===user.id),

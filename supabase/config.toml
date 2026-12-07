@@ -30,3 +30,8 @@ entrypoint = "./functions/drive-sync/index.ts"
 [functions.smooth-responder]
 verify_jwt = false
 entrypoint = "./functions/buffer-publish/index.ts"
+
+# Business email inbox: called only by the Apps Script in the channel's Gmail (no browser, no JWT).
+# Protected by the x-inbox-secret header checked against the INBOX_INGEST_SECRET secret.
+[functions.mail-inbox]
+verify_jwt = false

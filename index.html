@@ -460,6 +460,7 @@ html[data-theme="dark"]:not([data-studio="ladyploy"]) .cal-day.today .day-number
     </style>
     <link rel="stylesheet" href="midnight.css?v=1">
     <link rel="stylesheet" href="studios.css?v=7">
+    <link rel="stylesheet" href="inbox.css?v=1">
     <link rel="stylesheet" href="ideas.css?v=1">
     <link rel="stylesheet" href="christmas.css?v=1">
     <script src="theme-init.js?v=3"></script>
@@ -534,6 +535,9 @@ html[data-theme="dark"]:not([data-studio="ladyploy"]) .cal-day.today .day-number
             </a>
             <a href="#" class="nav-item" data-page="trends" data-studio-only="ladyploy">
                 <i class="fas fa-bolt"></i><span>กระแส AI</span>
+            </a>
+            <a href="#" class="nav-item" data-page="inbox" data-studio-only="enil">
+                <i class="fas fa-envelope-open-text"></i><span>งานติดต่อ</span><span class="nav-count" id="inbox-nav-count" aria-label="งานติดต่อใหม่" hidden></span>
             </a>
             <a href="#" class="nav-item" data-page="skills" data-studio-only="enil">
                 <i class="fas fa-toolbox"></i><span>คลังสกิล</span>
@@ -792,6 +796,18 @@ html[data-theme="dark"]:not([data-studio="ladyploy"]) .cal-day.today .day-number
             <div class="idea-board" id="idea-board"></div>
         </section>
         <!-- ==================== AI TRENDS (Ladyploy) ==================== -->
+        <section class="page" id="page-inbox" aria-labelledby="inbox-heading">
+            <p class="page-kicker">BUSINESS INBOX</p>
+            <div class="page-header">
+                <div class="inbox-title">
+                    <div class="inbox-envelope" id="inbox-envelope" aria-hidden="true"><span class="env-back"></span><span class="env-letter"><i></i><i></i><i></i></span><span class="env-front"></span><span class="env-flap"></span><b class="env-count" id="inbox-env-count"></b></div>
+                    <div><h1 id="inbox-heading">งานติดต่อ</h1><p class="subtitle">เมลติดต่องานจาก Gmail ของช่อง ระบบคัดให้ทุก 15 นาที · เว็บเก็บแค่สรุปสั้นๆ กดเปิดเมลเต็มใน Gmail</p></div>
+                </div>
+                <button type="button" class="btn" id="inbox-reload"><i class="fas fa-rotate" aria-hidden="true"></i> โหลดใหม่</button>
+            </div>
+            <div id="inbox-body"></div>
+        </section>
+
         <section class="page" id="page-skills" aria-labelledby="skills-heading">
             <p class="page-kicker">SKILL LIBRARY</p>
             <div class="page-header">
@@ -1272,7 +1288,7 @@ function saveData(d) {
 // never loading, showing or writing another studio's work by mistake.
 const STUDIOS = {
     enil: { id: 'enil', name: 'อีนิล', topbar: 'ทีมอีนิล', mark: 'CREATE WITH PURPOSE',
-        members: ['พลอย', 'บอม', 'เพชร'], pages: ['dashboard', 'content', 'ideas', 'workflow', 'calendar', 'publish', 'skills'],
+        members: ['พลอย', 'บอม', 'เพชร'], pages: ['dashboard', 'content', 'ideas', 'workflow', 'calendar', 'publish', 'inbox', 'skills'],
         statuses: STATUS_LABELS, defaultStatus: 'waiting_clip', readyStatuses: ['ready'] },
     // Ladyploy has only three steps. They reuse the existing status values so no
     // database change is needed: making_image = image ready, ready = video ready.
@@ -1620,6 +1636,7 @@ function navigateTo(page) {
     if (page === 'trends' && window.TrendsPage) TrendsPage.render();
     if (page === 'ideas' && window.IdeasPage) IdeasPage.render();
     if (page === 'skills' && window.SkillsPage) SkillsPage.render();
+    if (page === 'inbox' && window.InboxPage) InboxPage.render();
     setMenuOpen(false);
 }
 
@@ -2573,7 +2590,8 @@ initCalendar();
     <script src="christmas.js?v=1"></script>
     <script src="publish-rules.js?v=2"></script>
     <script src="publisher-storage.js?v=1"></script>
-    <script src="buffer-client.js?v=4"></script>
+    <script src="buffer-client.js?v=5"></script>
+    <script src="inbox.js?v=1"></script>
     <script src="publish-schedule.js?v=1"></script>
     <script src="publish-poll.js?v=1"></script>
     <script src="publish.js?v=5"></script>
