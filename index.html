@@ -196,12 +196,6 @@ body {
 .workload-bar-wrap { flex: 1; height: 20px; background: rgba(0,0,0,0.06); border-radius: 10px; overflow: hidden; }
 .workload-bar { height: 100%; border-radius: 10px; transition: width .3s; min-width: 0; }
 .workload-count { font-size: 13px; font-weight: 600; min-width: 28px; text-align: right; }
-.voice-summary { display: flex; gap: 16px; padding: 12px; }
-.voice-box { flex: 1; text-align: center; padding: 16px 12px; border-radius: var(--radius); background: var(--bg); }
-.voice-box .voice-num { font-size: 28px; font-weight: 700; display: block; }
-.voice-box .voice-label { font-size: 12px; color: var(--text-secondary); margin-top: 4px; display: block; }
-.voice-box.voiced { border: 2px solid #00b894; }
-.voice-box.not-voiced { border: 2px solid #e17055; }
 .empty-state { text-align: center; padding: 24px; color: var(--text-secondary); font-size: 14px; }
 
 .content-tabs { display: flex; gap: 4px; margin-bottom: 16px; background: var(--bg); padding: 4px; border-radius: var(--radius-sm); border: 1px solid var(--border); }
@@ -260,10 +254,6 @@ html .kanban-card.kc-new::after { content: ""; position: absolute; top: -20%; bo
 .kanban-card .kc-actions { display: flex; gap: 6px; margin-top: 10px; }
 .kanban-card .kc-actions button { flex: 1; padding: 5px; border: 1px solid var(--border); border-radius: 6px; background: var(--bg); font-size: 11px; cursor: pointer; font-family: inherit; transition: all var(--transition); color: var(--text); }
 .kanban-card .kc-actions button:hover { background: var(--primary); color: #fff; border-color: var(--primary); }
-.voice-badge { display: inline-flex; align-items: center; gap: 4px; padding: 3px 10px; border-radius: 20px; font-size: 11px; font-weight: 500; cursor: pointer; border: 1px solid; transition: all 0.2s; }
-.voice-badge.not-voiced { background: #FFF3E0; color: #E65100; border-color: #FFCC80; }
-.voice-badge.voiced { background: #E8F5E9; color: #2E7D32; border-color: #A5D6A7; }
-.voice-badge:hover { opacity: 0.8; transform: scale(1.05); }
 .image-badge { display: inline-flex; align-items: center; gap: 4px; padding: 3px 10px; border-radius: 20px; font-size: 11px; font-weight: 600; background: linear-gradient(135deg, #E84393, #FD79A8); color: #fff; border: 1px solid #E84393; }
 .section-header { display: flex; align-items: center; gap: 10px; padding: 14px 20px; margin-top: 16px; border-radius: var(--radius); font-weight: 600; font-size: 14px; }
 .section-header:first-child { margin-top: 0; }
@@ -274,8 +264,6 @@ html .kanban-card.kc-new::after { content: ""; position: absolute; top: -20%; bo
 [data-theme="dark"] .section-new { background: linear-gradient(135deg, #667eea22, #764ba222); color: #A59BFF; border-color: #667eea33; }
 [data-theme="dark"] .section-stock { background: linear-gradient(135deg, #00b89422, #00cec922); color: #69F0AE; border-color: #00b89433; }
 [data-theme="dark"] .section-header .section-count { background: rgba(255,255,255,0.1); }
-[data-theme="dark"] .voice-badge.not-voiced { background: #3E2723; color: #FFB74D; border-color: #5D4037; }
-[data-theme="dark"] .voice-badge.voiced { background: #1B5E20; color: #81C784; border-color: #2E7D32; }
 
 .calendar-layout { display: grid; grid-template-columns: minmax(0,1fr) minmax(260px,30%); gap: 24px; align-items: start; }
 .calendar-main { background: var(--card-bg); border-radius: var(--radius); padding: 24px; box-shadow: var(--shadow); border: 1px solid var(--border); display: flex; flex-direction: column; }
@@ -402,7 +390,6 @@ html[data-theme="dark"]:not([data-studio="ladyploy"]) .cal-day.today .day-number
 .story-line{display:grid;grid-template-columns:minmax(0,2.6fr) minmax(72px,1fr) minmax(110px,1.2fr) minmax(82px,1fr);align-items:center;gap:12px;border-bottom:1px solid var(--border);padding:8px 14px;font-size:14px}
 .story-line:last-child{border:0}.story-head{background:var(--bg);font-weight:600}.story-title{font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .story-title:hover,.queue-row:hover b{text-decoration:underline}.row-status{display:flex;flex-wrap:wrap;gap:4px;align-items:center}
-.voice-chip{border:0;background:transparent;color:var(--text-secondary);cursor:pointer;font:inherit;font-size:11px}
 .kanban-board{min-height:0;align-items:flex-start}.kanban-column{min-width:180px}.column-body{width:100%}
 .kanban-card{position:relative;padding:10px}.kanban-card.insert-before:before,.kanban-card.insert-after:after{position:absolute;content:"";height:3px;background:var(--primary);left:0;right:0;top:-6px}.kanban-card.insert-after:after{top:auto;bottom:-6px}
 .archive-link{margin:0 10px 12px}.column-header{padding:12px 8px}
@@ -411,6 +398,48 @@ html[data-theme="dark"]:not([data-studio="ladyploy"]) .cal-day.today .day-number
 @media(max-width:768px){.kanban-board{flex-direction:row;scroll-snap-type:x proximity}.kanban-column{min-width:78%;scroll-snap-align:start}.story-head{display:none}.story-line:not(.story-head){grid-template-columns:1fr auto;gap:4px 10px}.story-line .story-title{grid-column:1/-1}.story-line .row-status{grid-row:2/4;grid-column:2}}
 
 @media(min-width:1100px){.dashboard-grid{grid-template-columns:minmax(0,1.55fr) minmax(0,1fr)}.dashboard-grid>.card:first-child{grid-row:span 2}}
+/* Dashboard: today strip, stat hints, next 14 days, inbox card */
+.dash-today{display:flex;flex-wrap:wrap;align-items:center;gap:10px;margin:-6px 0 20px}
+.dash-today-label{font-size:11px;font-weight:600;letter-spacing:1px;color:var(--text-secondary);display:inline-flex;gap:6px;align-items:center;margin-right:4px}
+.dash-today-label i{color:#F0642F}
+.dash-chip{--chip:var(--primary);display:inline-flex;align-items:center;gap:9px;padding:9px 14px;border-radius:999px;border:1px solid color-mix(in srgb,var(--chip) 45%,var(--border));background:color-mix(in srgb,var(--chip) 10%,var(--card-bg));color:var(--text);font:inherit;font-size:13px;cursor:pointer;transition:transform var(--transition),border-color var(--transition)}
+.dash-chip>i:first-child{color:var(--chip)}
+.dash-chip.is-hot{--chip:#F0642F}.dash-chip.is-warn{--chip:#D18A24}
+.dash-chip .dash-chip-go{font-size:10px;opacity:0;transform:translateX(-4px);transition:all var(--transition);color:var(--chip)}
+.dash-chip:hover{transform:translateY(-1px);border-color:var(--chip)}.dash-chip:hover .dash-chip-go{opacity:1;transform:none}
+.dash-chip.is-hot>i:first-child{animation:dash-ping 2.4s ease-in-out infinite}
+@keyframes dash-ping{0%,70%,100%{transform:none}78%{transform:rotate(-14deg) scale(1.15)}86%{transform:rotate(10deg) scale(1.1)}}
+.stat-sub{display:block;margin-top:3px;font-size:11px;font-weight:400;color:var(--text-secondary)}
+.stat-sub:empty{display:none}
+.dash-days-card{margin-bottom:20px}
+.dash-days-note{margin-left:auto;font-size:12px;font-weight:400;color:var(--text-secondary)}
+.dash-days{display:grid;grid-template-columns:repeat(14,minmax(0,1fr));gap:6px}
+.dd{position:relative;display:flex;flex-direction:column;align-items:center;gap:4px;min-height:92px;padding:9px 2px 8px;border-radius:var(--radius-sm);border:1px solid var(--border);background:var(--bg);color:var(--text);font:inherit;cursor:pointer;transition:border-color var(--transition),transform var(--transition)}
+.dd:hover{border-color:var(--primary);transform:translateY(-2px)}
+.dd.is-empty{border-style:dashed;background:transparent}
+.dd-wd{font-size:10px;color:var(--text-secondary)}
+.dd-num{font-size:17px;font-weight:600;line-height:1.1;display:flex;flex-direction:column;align-items:center}
+.dd-num small{font-size:9px;font-weight:500;color:var(--text-secondary)}
+.dd-mark{display:flex;gap:3px;align-items:center;min-height:8px}.dd-mark em{font-size:9px;font-style:normal;color:var(--text-secondary)}
+.dd-dot{display:inline-block;width:7px;height:7px;border-radius:50%;background:#1D9E75}
+.dd-dot.is-empty{background:transparent;box-shadow:inset 0 0 0 1px var(--text-secondary);opacity:.5}
+.dd-dot.is-holiday{background:#D18A24}
+.dd-hol{font-size:9px;line-height:1.25;color:#B06D12;text-align:center;padding:0 3px;overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;word-break:break-word}
+.dd.has-holiday::after{content:'';position:absolute;top:6px;right:6px;width:6px;height:6px;border-radius:50%;background:#D18A24}
+html:not([data-studio="ladyploy"]) .dd.is-today{border:1.5px solid #F0642F;background:color-mix(in srgb,#F0642F 8%,var(--card-bg))}
+html:not([data-studio="ladyploy"]) .dd.is-today .dd-wd{color:#F0642F;font-weight:600}
+html[data-studio="ladyploy"] .dd.is-today{border:1.5px solid var(--primary);background:color-mix(in srgb,var(--primary) 8%,var(--card-bg))}
+.dash-days-legend{display:flex;gap:16px;margin-top:12px;font-size:11px;color:var(--text-secondary)}.dash-days-legend span{display:inline-flex;align-items:center;gap:6px}
+[data-theme="dark"] .dd-hol{color:#ffd28a}
+.dash-inbox-nums{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-bottom:14px}
+.dash-inbox-num{display:flex;flex-direction:column;align-items:center;padding:12px 4px;border-radius:var(--radius-sm);border:1px solid var(--border);background:var(--bg)}
+.dash-inbox-num strong{font-size:24px;font-weight:600;line-height:1.2}.dash-inbox-num span{font-size:11px;color:var(--text-secondary)}
+.dash-inbox-num.is-hot{border-color:color-mix(in srgb,#F0642F 55%,var(--border))}.dash-inbox-num.is-hot strong{color:#F0642F}
+.dash-inbox-num.is-warn{border-color:color-mix(in srgb,#D18A24 55%,var(--border))}.dash-inbox-num.is-warn strong{color:#D18A24}
+.dash-inbox-open{width:100%;justify-content:center}
+.dash-inbox-lock{font-size:13px;color:var(--text-secondary);margin-bottom:12px;display:flex;gap:8px;align-items:center}
+@media(max-width:900px){.dash-days{grid-template-columns:repeat(7,minmax(0,1fr))}.dash-today{margin-top:0}}
+@media(prefers-reduced-motion:reduce){.dash-chip.is-hot>i:first-child{animation:none}.dd,.dash-chip{transition:none}}
 .cal-day.selected{outline:2px solid var(--primary);outline-offset:-2px}
 .schedule-actions { display:flex; flex-wrap:wrap; gap:6px; align-items:center; margin-top:8px; }
 .schedule-actions input { max-width:100%; padding:6px; font:inherit; color:var(--text); background:var(--card-bg); border:1px solid var(--border); border-radius:6px; }
@@ -458,7 +487,7 @@ html[data-theme="dark"]:not([data-studio="ladyploy"]) .cal-day.today .day-number
         .kanban-column { flex:0 0 min(80%,320px); min-width:0; }
     }
     </style>
-    <link rel="stylesheet" href="midnight.css?v=1">
+    <link rel="stylesheet" href="midnight.css?v=2">
     <link rel="stylesheet" href="studios.css?v=7">
     <link rel="stylesheet" href="inbox.css?v=1">
     <link rel="stylesheet" href="ideas.css?v=1">
@@ -605,12 +634,18 @@ html[data-theme="dark"]:not([data-studio="ladyploy"]) .cal-day.today .day-number
             </div>
 <div class="studio-hero" data-studio-only="enil"><div><div class="hero-eyebrow">LET’S MAKE IT HAPPEN</div><h2>ทุกเรื่องเล่า เริ่มต้นที่ทีมเรา</h2><p>รวมไอเดีย จัดการงาน และวางแผนโพสต์<br>ให้ทุกเรื่องราวพร้อมไปถึงคนดู</p><button class="hero-action" onclick="navigateTo('content')">เปิดพื้นที่เนื้อเรื่อง <i class="fas fa-arrow-right" aria-hidden="true"></i></button></div><img src="assets/logo-midnight-silver.png" alt="อีนิล — Midnight Studio"></div>
 <div class="studio-hero lp-hero" data-studio-only="ladyploy"><div><div class="hero-eyebrow">AI CONTENT STUDIO</div><h2>สอน AI ให้เข้าใจง่าย ทั้งคลิปและภาพ</h2><p>รวมไอเดีย ติดตามงานผลิต และดูกระแส AI<br>ไว้ในพื้นที่เดียวของ Ladyploy</p><div class="lp-hero-actions"><button class="hero-action" onclick="navigateTo('content')">เปิดพื้นที่เนื้อเรื่อง <i class="fas fa-arrow-right" aria-hidden="true"></i></button><button class="hero-action" onclick="navigateTo('trends')">ดูกระแส AI <i class="fas fa-arrow-right" aria-hidden="true"></i></button></div></div><div class="lp-hero-mark" aria-hidden="true">Ladyploy<span>.Studio</span></div></div>
+<div class="dash-today" id="dash-today" role="region" aria-label="วันนี้ต้องดู" hidden></div>
 <div class="stats-grid">
-    <button class="stat-card" id="stat-scheduled" style="--accent:#6C5CE7" onclick="showDashboardQueue('scheduled')"><i class="stat-icon fas fa-calendar-check"></i><span><strong class="stat-number">0</strong>ตั้งเวลาโพสต์แล้ว</span></button>
-    <button class="stat-card" id="stat-posted" style="--accent:#16866E" onclick="showDashboardQueue('posted')"><i class="stat-icon fas fa-check-circle"></i><span><strong class="stat-number">0</strong>โพสต์แล้วทั้งหมด</span></button>
-    <button class="stat-card" id="stat-waiting" data-studio-only="enil" style="--accent:#D18A24" onclick="showDashboardQueue('waiting')"><i class="stat-icon fas fa-film"></i><span><strong class="stat-number">0</strong>รอทำคลิป</span></button>
-    <button class="stat-card" id="stat-unscheduled" style="--accent:#16866E" onclick="showDashboardQueue('unscheduled')"><i class="stat-icon fas fa-calendar-plus"></i><span><strong class="stat-number">0</strong>พร้อมโพสต์แต่ยังไม่เลือกวัน</span></button>
+    <button class="stat-card" id="stat-scheduled" style="--accent:#6C5CE7" onclick="showDashboardQueue('scheduled')"><i class="stat-icon fas fa-calendar-check"></i><span><strong class="stat-number">0</strong>ตั้งเวลาโพสต์แล้ว<small class="stat-sub" id="stat-sub-scheduled"></small></span></button>
+    <button class="stat-card" id="stat-posted" style="--accent:#16866E" onclick="showDashboardQueue('posted')"><i class="stat-icon fas fa-check-circle"></i><span><strong class="stat-number">0</strong>โพสต์แล้วทั้งหมด<small class="stat-sub" id="stat-sub-posted"></small></span></button>
+    <button class="stat-card" id="stat-waiting" data-studio-only="enil" style="--accent:#D18A24" onclick="showDashboardQueue('waiting')"><i class="stat-icon fas fa-film"></i><span><strong class="stat-number">0</strong>รอทำคลิป<small class="stat-sub" id="stat-sub-waiting"></small></span></button>
+    <button class="stat-card" id="stat-unscheduled" style="--accent:#16866E" onclick="showDashboardQueue('unscheduled')"><i class="stat-icon fas fa-calendar-plus"></i><span><strong class="stat-number">0</strong>พร้อมโพสต์แต่ยังไม่เลือกวัน<small class="stat-sub" id="stat-sub-unscheduled"></small></span></button>
 </div>
+            <div class="card dash-days-card">
+                <h3><i class="fas fa-calendar-week"></i> 14 วันข้างหน้า <span class="dash-days-note" id="dash-days-note"></span></h3>
+                <div class="dash-days" id="dash-days"></div>
+                <div class="dash-days-legend"><span><i class="dd-dot"></i> มีโพสต์</span><span><i class="dd-dot is-holiday"></i> วันสำคัญ</span><span><i class="dd-dot is-empty"></i> ยังว่าง</span></div>
+            </div>
             <div class="dashboard-grid">
                 <div class="card">
                     <h3 id="queue-heading">ตั้งเวลาโพสต์แล้ว</h3>
@@ -622,24 +657,16 @@ html[data-theme="dark"]:not([data-studio="ladyploy"]) .cal-day.today .day-number
                     <div id="dashboard-workload"></div>
                 </div>
                 <div class="card">
-                    <h3><i class="fas fa-microphone"></i> สถานะพากย์เสียง</h3>
-                    <div id="dashboard-voice"></div>
-                </div>
-                <div class="card">
                     <h3><i class="fas fa-thumbtack"></i> แผนเดือนนี้</h3>
                     <div id="dashboard-ideas"></div>
                 </div>
                 <div class="card" data-studio-only="enil">
+                    <h3><i class="fas fa-envelope-open-text"></i> งานติดต่อ</h3>
+                    <div id="dashboard-inbox"></div>
+                </div>
+                <div class="card" data-studio-only="enil">
                     <h3><i class="fab fa-google-drive"></i> Google Drive</h3>
                     <div id="dashboard-drive"></div>
-                </div>
-                <div class="card">
-                    <h3><i class="fas fa-calendar-day"></i> โพสต์ที่จะถึง</h3>
-                    <div id="upcoming-posts" class="upcoming-list"></div>
-                </div>
-                <div class="card">
-                    <h3><i class="fas fa-star"></i> วันสำคัญเดือนนี้</h3>
-                    <div id="dashboard-holidays" class="holiday-list"></div>
                 </div>
             </div>
         </section>
@@ -1663,27 +1690,7 @@ function renderDashboard() {
     // Only once data has loaded: before login there is no PIN yet and nothing to query.
     if (dataReady && window.IdeasPage) IdeasPage.renderDashboard();
     if (dataReady && window.DriveSync) DriveSync.renderDashboard();
-    var today = localDay();
-    var upcoming = data.contents
-        .filter(function(c) { return c.postDate >= today && isCalendarScheduled(c); })
-        .sort(function(a, b) { return a.postDate.localeCompare(b.postDate); }).slice(0, 5);
-    var upcomingEvts = data.events
-        .filter(function(e) { return e.date >= today && e.type === 'post_schedule'; })
-        .sort(function(a, b) { return a.date.localeCompare(b.date); }).slice(0, 5);
-
-    var allUpcoming = upcoming.map(function(c) { return { date: c.postDate, title: c.title }; })
-        .concat(upcomingEvts.map(function(e) { return { date: e.date, title: e.title }; }))
-        .sort(function(a, b) { return a.date.localeCompare(b.date); }).slice(0, 5);
-
-    var upEl = document.getElementById('upcoming-posts');
-    if (allUpcoming.length === 0) {
-        upEl.innerHTML = '<div class="empty-state">ไม่มีโพสต์ที่จะถึง</div>';
-    } else {
-        upEl.innerHTML = allUpcoming.map(function(u) {
-            return '<div class="upcoming-item"><span class="up-date">' + formatDateShort(u.date) + '</span><span class="up-title">' + esc(u.title) + '</span></div>';
-        }).join('');
-    }
-    renderHolidaysForMonth(now.getMonth(), document.getElementById('dashboard-holidays'));
+    renderDashboardInsights(data, now);
 
     var members = ['พลอย','บอม','เพชร'];
     var memberColors = ['#6C5CE7','#E17055','#00B894'];
@@ -1698,14 +1705,6 @@ function renderDashboard() {
             '<div class="workload-bar-wrap"><div class="workload-bar" style="width:' + pct + '%;background:' + memberColors[i] + '"></div></div>' +
             '<span class="workload-count">' + count + '</span></div>';
     }).join('');
-
-    var voicedCount = activeContents.filter(function(c) { return c.voiced; }).length;
-    var notVoicedCount = activeContents.filter(function(c) { return !c.voiced; }).length;
-    document.getElementById('dashboard-voice').innerHTML =
-        '<div class="voice-summary">' +
-        '<div class="voice-box voiced"><span class="voice-num">' + voicedCount + '</span><span class="voice-label"><i class="fas fa-microphone"></i> พากย์แล้ว</span></div>' +
-        '<div class="voice-box not-voiced"><span class="voice-num">' + notVoicedCount + '</span><span class="voice-label"><i class="fas fa-microphone-slash"></i> ยังไม่พากย์</span></div>' +
-        '</div>';
 }
 
 function renderHolidaysForMonth(month, container, year = new Date().getFullYear()) {
@@ -1852,11 +1851,6 @@ function renderKanban() {
                     kanbanBadge = '<div style="margin-top:8px"><span class="image-badge"><i class="fas fa-image"></i> คอนเทนต์ภาพ</span></div>';
                 } else if (currentStudio === 'ladyploy' && c.status === 'ready') {
                     kanbanBadge = '<div style="margin-top:8px"><span class="image-badge"><i class="fas fa-video"></i> คอนเทนต์วิดีโอ</span></div>';
-                } else {
-                    var vclass = c.voiced ? 'voiced' : 'not-voiced';
-                    var vicon = c.voiced ? 'fa-microphone' : 'fa-microphone-slash';
-                    var vlabel = c.voiced ? 'พากย์แล้ว' : 'ยังไม่พากย์';
-                    kanbanBadge = '<div style="margin-top:8px"><span class="voice-badge ' + vclass + '" onclick="toggleVoice(\'' + c.id + '\',event)"><i class="fas ' + vicon + '"></i> ' + vlabel + '</span></div>';
                 }
                 var fresh = c.status !== 'posted' && isNewWork(c);
                 return '<div class="kanban-card' + (fresh ? ' kc-new' : '') + '" draggable="true" data-id="' + c.id + '" ondblclick="openContentForEdit(\'' + c.id + '\')">' +
@@ -1877,20 +1871,6 @@ function renderKanban() {
     });
     initKanbanDragDrop();
 }
-
-window.toggleVoice = async function(id, e) {
-    e.stopPropagation();
-    data = loadData();
-    var item = data.contents.find(function(c) { return c.id === id; });
-    if (!item) return;
-    item.voiced = !item.voiced;
-    item.updatedAt = new Date().toISOString();
-    saveData(data);
-    if(!await saveContent(item)) return;
-    renderKanban();
-    renderContentList();
-    showToast(item.voiced ? '"' + item.title + '" — พากย์แล้ว' : '"' + item.title + '" — ยังไม่พากย์');
-};
 
 window.openStatusModal = function(id) {
     data = loadData();
@@ -2319,6 +2299,89 @@ function showDashboardQueue(view, page = 0) {
     ).join('') || '<div class="empty-state">ไม่มีงานในรายการนี้</div>';
     pager('queue-pager',dashboardPage,rows.length,5,p => showDashboardQueue(view,p));
 }
+// ---- Dashboard: what needs a look today, the next 14 days, and the stat card hints ----
+const DASH_DAYS = 14, STALE_STORY_DAYS = 14;
+let dashPlan = null;
+function dayFrom(now, n) { return new Date(now.getFullYear(), now.getMonth(), now.getDate() + n); }
+function dashboardPlan(contents, events, now) {
+    const dayMs = 86400000, today = localDay(now), holidays = {};
+    const days = [];
+    for (let i = 0; i < DASH_DAYS; i++) {
+        const d = dayFrom(now, i), key = localDay(d), y = d.getFullYear();
+        const hol = (holidays[y] ||= importantDatesForYear(y))
+            .filter(h => h.month === d.getMonth() && d.getDate() >= h.day && d.getDate() <= (h.endDay || h.day)).map(h => h.name);
+        const posts = contents.filter(c => c.postDate === key && (isCalendarScheduled(c) || c.status === 'posted')).map(c => c.title)
+            .concat(events.filter(e => e.date === key && e.type === 'post_schedule').map(e => e.title));
+        days.push({ date: d, posts, holidays: hol });
+    }
+    const ago = n => localDay(dayFrom(now, -n));
+    const posted = contents.filter(c => c.status === 'posted' && c.postDate);
+    const age = c => { const t = Date.parse(c.createdAt); return Number.isFinite(t) ? Math.floor((now - t) / dayMs) : 0; };
+    return {
+        days,
+        last30: posted.filter(c => c.postDate > ago(30) && c.postDate <= today).length,
+        prev30: posted.filter(c => c.postDate > ago(60) && c.postDate <= ago(30)).length,
+        stock: contents.filter(c => c.status !== 'posted' && isReadyToPost(c)).length,
+        oldestWaiting: contents.filter(c => c.status === 'waiting_clip').reduce((m, c) => Math.max(m, age(c)), 0),
+        stale: contents.filter(c => c.status !== 'posted' && Date.parse(c.updatedAt) < now - STALE_STORY_DAYS * dayMs).length,
+        next: contents.filter(c => isCalendarScheduled(c) && c.postDate >= today).map(c => c.postDate).sort()[0] || '',
+        emptyWeek: days.slice(0, 7).filter(d => !d.posts.length).length,
+    };
+}
+function renderDashboardInsights(d, now) {
+    const p = dashPlan = dashboardPlan(d.contents, d.events, now);
+    const set = (id, text) => { const n = byId(id); if (n) n.textContent = text; };
+    const perDay = p.last30 / 30;
+    set('stat-sub-scheduled', p.next ? 'คิวถัดไป ' + formatDateShort(p.next) : 'ยังไม่มีคิว');
+    set('stat-sub-posted', '30 วันล่าสุด ' + p.last30 + ' · ก่อนหน้า ' + p.prev30);
+    set('stat-sub-waiting', p.oldestWaiting ? 'ค้างนานสุด ' + p.oldestWaiting + ' วัน' : '');
+    const lasts = perDay ? Math.max(1, Math.round(p.stock / perDay)) : 0;
+    set('stat-sub-unscheduled', p.stock ? 'คลังพร้อมโพสต์ ' + p.stock + (lasts ? ' · พอ' + (lasts > 60 ? 'เกิน 2 เดือน' : ' ~' + lasts + ' วัน') : '') : '');
+    const wd = ['อา','จ','อ','พ','พฤ','ศ','ส'], attr = s => esc(s).replace(/"/g, '&quot;');
+    byId('dash-days').innerHTML = p.days.map((day, i) => {
+        const n = day.posts.length, dt = day.date;
+        const what = (n ? n + ' โพสต์' : 'ยังไม่มีโพสต์') + (day.holidays.length ? ' · ' + day.holidays.join(', ') : '');
+        return '<button type="button" class="dd' + (i === 0 ? ' is-today' : '') + (n ? ' has-post' : ' is-empty') + (day.holidays.length ? ' has-holiday' : '') +
+            '" onclick="navigateTo(\'calendar\')" title="' + attr([what].concat(day.posts.slice(0, 5)).join('\n')) + '" aria-label="' + attr(dt.getDate() + ' ' + THAI_MONTHS_SHORT[dt.getMonth()] + ': ' + what) + '">' +
+            '<span class="dd-wd">' + (i === 0 ? 'วันนี้' : wd[dt.getDay()]) + '</span>' +
+            '<span class="dd-num">' + dt.getDate() + (i === 0 || dt.getDate() === 1 ? '<small>' + THAI_MONTHS_SHORT[dt.getMonth()] + '</small>' : '') + '</span>' +
+            '<span class="dd-mark">' + (n ? '<i class="dd-dot"></i>'.repeat(Math.min(n, 3)) + (n > 3 ? '<em>+' + (n - 3) + '</em>' : '') : '<i class="dd-dot is-empty"></i>') + '</span>' +
+            (day.holidays.length ? '<span class="dd-hol">' + esc(day.holidays[0]) + '</span>' : '') + '</button>';
+    }).join('');
+    const empty = p.days.filter(day => !day.posts.length).length;
+    set('dash-days-note', empty ? 'ยังว่าง ' + empty + ' จาก ' + DASH_DAYS + ' วัน' : 'มีโพสต์ครบทุกวัน');
+    renderDashboardInbox();
+    renderDashboardToday();
+}
+function renderDashboardToday() {
+    const box = byId('dash-today'), p = dashPlan;
+    if (!box || !p) return;
+    const inbox = studio().members.length && window.InboxPage ? InboxPage.summary() : { phase: 'none' };
+    const chips = [];
+    if (inbox.phase === 'ready' && inbox.new) chips.push(['is-hot', 'fa-envelope', 'งานติดต่อใหม่ ' + inbox.new + ' เรื่อง', 'inbox']);
+    if (inbox.phase === 'ready' && inbox.stale) chips.push(['is-warn', 'fa-hourglass-half', 'ดีลไม่ได้อัปเดต ' + inbox.stale + ' เรื่อง', 'inbox']);
+    if (p.emptyWeek && p.stock) chips.push(['is-warn', 'fa-calendar-xmark', '7 วันนี้ยังว่าง ' + p.emptyWeek + ' วัน · คลังมี ' + p.stock + ' เรื่องรอโพสต์', 'calendar']);
+    if (p.stale) chips.push(['', 'fa-clock-rotate-left', 'ไม่ได้ขยับเกิน ' + STALE_STORY_DAYS + ' วัน ' + p.stale + ' เรื่อง', 'workflow']);
+    box.hidden = !chips.length;
+    box.innerHTML = chips.length ? '<span class="dash-today-label"><i class="fas fa-bolt" aria-hidden="true"></i> วันนี้ต้องดู</span>' + chips.map(c =>
+        '<button type="button" class="dash-chip ' + c[0] + '" onclick="navigateTo(\'' + c[3] + '\')"><i class="fas ' + c[1] + '" aria-hidden="true"></i><span>' + esc(c[2]) + '</span><i class="fas fa-arrow-right dash-chip-go" aria-hidden="true"></i></button>').join('') : '';
+}
+function renderDashboardInbox() {
+    const box = byId('dashboard-inbox');
+    if (!box || !window.InboxPage || !studio().members.length) return;
+    const s = InboxPage.summary();
+    if (s.phase === 'ready') {
+        box.innerHTML = '<div class="dash-inbox-nums">' + [['ใหม่', s.new, 'is-hot'], ['กำลังคุย', s.talking, ''], ['ไม่ได้อัปเดต', s.stale, 'is-warn']].map(([label, n, cls]) =>
+            '<div class="dash-inbox-num ' + (n ? cls : '') + '"><strong>' + n + '</strong><span>' + label + '</span></div>').join('') + '</div>' +
+            '<button type="button" class="btn btn-sm dash-inbox-open" onclick="navigateTo(\'inbox\')">เปิดกล่องงานติดต่อ <i class="fas fa-arrow-right" aria-hidden="true"></i></button>';
+        return;
+    }
+    const text = { 'not-member': 'บัญชีนี้ยังไม่ได้รับสิทธิ์ดูงานติดต่อ', loading: 'กำลังโหลดงานติดต่อ…', error: 'โหลดงานติดต่อไม่สำเร็จ' }[s.phase] || 'เข้าสู่ระบบบัญชีทีมเพื่อดูงานติดต่อ';
+    box.innerHTML = '<p class="dash-inbox-lock"><i class="fas fa-lock" aria-hidden="true"></i> ' + text + '</p><button type="button" class="btn btn-sm" onclick="navigateTo(\'inbox\')">ไปหน้างานติดต่อ</button>';
+}
+window.addEventListener('inboxchange', () => {
+    if (byId('page-dashboard').classList.contains('active')) { renderDashboardInbox(); renderDashboardToday(); }
+});
 function safeId(id) {
     return String(id).replace(/[^a-zA-Z0-9_-]/g,'');
 }
@@ -2355,7 +2418,7 @@ function renderContentList() {
     storyPage=Math.max(0,Math.min(storyPage,Math.ceil(rows.length/10)-1));
     byId('content-list').innerHTML=rows.length ? '<div class="story-line story-head"><span>เรื่อง</span><span class="story-owner">ผู้รับผิดชอบ</span><span>สถานะ</span><span>วันโพสต์</span></div>'+rows.slice(storyPage*10,storyPage*10+10).map(c=>
         '<div class="story-line"><button class="story-title" onclick="openContentForEdit(\''+safeId(c.id)+'\')">'+esc(c.title)+'</button><span class="story-owner">'+esc(c.assignedTo || '—')+'</span><span class="row-status"><span class="status-badge status-'+safeId(c.status)+'">'+esc(statusLabel(c.status))+'</span>'+
-        (c.status==='making_image'?'':'<button class="voice-chip" onclick="toggleVoice(\''+safeId(c.id)+'\',event)">'+(c.voiced?'พากย์แล้ว':'ยังไม่พากย์')+'</button>')+'</span><span>'+esc(c.postDate?formatDateShort(c.postDate):'—')+'</span></div>'
+        '</span><span>'+esc(c.postDate?formatDateShort(c.postDate):'—')+'</span></div>'
     ).join('') : '<div class="empty-state">ไม่พบเนื้อเรื่อง</div>';
     pager('story-pager',storyPage,rows.length,10,p=>{storyPage=p;renderContentList();});
 }
@@ -2591,7 +2654,7 @@ initCalendar();
     <script src="publish-rules.js?v=2"></script>
     <script src="publisher-storage.js?v=1"></script>
     <script src="buffer-client.js?v=5"></script>
-    <script src="inbox.js?v=1"></script>
+    <script src="inbox.js?v=2"></script>
     <script src="publish-schedule.js?v=1"></script>
     <script src="publish-poll.js?v=1"></script>
     <script src="publish.js?v=5"></script>

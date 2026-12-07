@@ -84,6 +84,7 @@
         } finally {
             loading = false;
             draw(); badge();
+            root.dispatchEvent(new Event('inboxchange'));
         }
     }
 
@@ -282,6 +283,12 @@
         }, 60000);
         setTimeout(() => load(true), 1500);
     }
-    root.InboxPage = { render };
+    // For the dashboard card: only counts, and only once a member is signed in.
+    function summary() {
+        if (S.phase !== 'ready') return { phase: S.phase };
+        const now = Date.now(), n = counts();
+        return { phase: 'ready', new: n.new, talking: n.talking, stale: S.items.filter(i => staleDays(i, now)).length };
+    }
+    root.InboxPage = { render, summary };
     if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start); else start();
 })(typeof window !== 'undefined' ? window : globalThis);
