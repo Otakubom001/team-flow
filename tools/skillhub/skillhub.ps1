@@ -782,8 +782,9 @@ function Show-Progress([string]$title, $jobs, [string[]]$steps, [scriptblock]$de
         $bw.Dispose()
         $edge = New-RoundRect 0.75 0.75 ($W - 1.5) ($H - 1.5) 18; $pe = New-Object Drawing.Pen((New-Color '#233144'), 1.5); $g.DrawPath($pe, $edge); $pe.Dispose(); $edge.Dispose()
     })
-    $form.Add_FormClosing({ param($s, $e) if ($S.phase -eq 'run') { $e.Cancel = $true } })
-    $form.Add_KeyDown({ param($s, $e) if ($S.phase -ne 'run' -and $e.KeyCode -eq 'Escape') { $form.Close() } })
+    # Not "$s": PowerShell names ignore case, so it would hide the window state $S.
+    $form.Add_FormClosing({ param($who, $e) if ($S.phase -eq 'run') { $e.Cancel = $true } })
+    $form.Add_KeyDown({ param($who, $e) if ($S.phase -ne 'run' -and $e.KeyCode -eq 'Escape') { $form.Close() } })
     $form.Add_Shown({ & $startJob; $timer.Start() })
     $prevEnc = [Console]::OutputEncoding
     try { [void]$form.ShowDialog() }

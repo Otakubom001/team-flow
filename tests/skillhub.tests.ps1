@@ -260,6 +260,11 @@ try {
         $r = Hub 'บอม' @('link', '-Url', $bad, '-DryRun')
         Check ($r.Code -eq 1) ('link refused: ' + $bad) $r.Text
     }
+    # PowerShell names ignore case: an event handler with param($s, ...) hides the progress state $S
+    # (pressing "เรียบร้อย" once crashed with "property 'phase' cannot be found").
+    $src = [IO.File]::ReadAllText($script, [Text.Encoding]::UTF8)
+    $shadow = [regex]::Matches($src, '\{\s*param\(\$s\b[^)]*\)[^\r\n]*\$S\.') | ForEach-Object { $_.Value }
+    Check (-not $shadow) 'no window handler hides the progress state' ($shadow -join "`n")
 } finally {
     Remove-Item -LiteralPath $root -Recurse -Force -ErrorAction SilentlyContinue
 }
