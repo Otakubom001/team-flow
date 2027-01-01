@@ -190,23 +190,6 @@ html[data-studio="ladyploy"] .stat-card:hover { border-color: var(--primary); }
 html[data-studio="ladyploy"] .story-line { grid-template-columns: minmax(0, 2.6fr) minmax(110px, 1.2fr) minmax(82px, 1fr); }
 html[data-studio="ladyploy"] .story-owner { display: none; }
 @media (max-width: 768px) { html[data-studio="ladyploy"] .story-line:not(.story-head) { grid-template-columns: 1fr auto; } }
-
-/* Calendar */
-html[data-studio="ladyploy"] .cal-day:hover { background: color-mix(in srgb, var(--primary) 6%, var(--card-bg)); }
-html[data-studio="ladyploy"] .cal-day.today { background: color-mix(in srgb, var(--primary) 10%, var(--card-bg)); }
-html[data-studio="ladyploy"] .cal-day.selected { background: color-mix(in srgb, var(--primary) 16%, var(--card-bg)); }
-html[data-studio="ladyploy"] .cal-day.has-content,
-html[data-studio="ladyploy"] .cal-day.has-holiday,
-html[data-studio="ladyploy"] .cal-day.has-event,
-html[data-studio="ladyploy"] .cal-day.has-content.has-holiday { background: color-mix(in srgb, var(--lp-peach) 45%, var(--card-bg)); }
-html[data-studio="ladyploy"][data-theme="dark"] :is(.cal-day.has-content, .cal-day.has-holiday, .cal-day.has-event, .cal-day.has-content.has-holiday) { background: #2e211c; }
-html[data-studio="ladyploy"] .cal-day.today .day-number { background: var(--primary); color: var(--on-primary); }
-html[data-studio="ladyploy"] .cal-day.other-month { color: color-mix(in srgb, var(--text-secondary) 55%, var(--card-bg)); }
-html[data-studio="ladyploy"] .cal-event-dot.type-content { background: #b8503c; color: #fff; }
-html[data-studio="ladyploy"] .cal-event-dot.type-content-image { background: #8e3f63; color: #fff; }
-html[data-studio="ladyploy"] .cal-event-dot.type-holiday,
-html[data-studio="ladyploy"] .cal-event-dot.type-important { background: #7d5a17; color: #fff; }
-html[data-studio="ladyploy"] .cal-event-dot.type-post_schedule { background: #2e6b52; color: #fff; }
 html[data-studio="ladyploy"] :is(.sug-desc-box, .de-desc-box) { background: var(--bg); border-color: var(--border); color: var(--text); }
 
 /* Dark mode surfaces that index.html/midnight.css hard-code in navy */

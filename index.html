@@ -56,13 +56,6 @@
     --shadow: 0 2px 12px rgba(0,0,0,0.3);
     --shadow-lg: 0 8px 30px rgba(0,0,0,0.4);
 }
-[data-theme="dark"] .cal-day:hover { background: #2E2E50; }
-[data-theme="dark"] .cal-day.today { background: #2E2860; }
-[data-theme="dark"] .cal-day.selected { background: #3A3470; }
-[data-theme="dark"] .cal-day.has-holiday { background: #2A2555; }
-[data-theme="dark"] .cal-day.has-content { background: #28254A; }
-[data-theme="dark"] .cal-day.has-event { background: #1A3040; }
-[data-theme="dark"] .cal-day.has-content.has-holiday { background: linear-gradient(135deg, #2A2555 50%, #28254A 50%); }
 [data-theme="dark"] .sug-desc-box { background: #2A2A4A; border-color: #3A3470; color: #E0E0E0; }
 [data-theme="dark"] .sug-desc-box:hover { background: #32305A; }
 [data-theme="dark"] .de-desc-box { background: #2A2A4A; color: #E0E0E0; }
@@ -149,7 +142,6 @@ body {
 
 .page { display: none; }
 .page.active { display: block; animation: fadeIn 0.3s ease; }
-.cal-day { min-height: calc((100vh - 280px) / 6); }
 @keyframes fadeIn { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: translateY(0); } }
 
 .page-header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 28px; flex-wrap: wrap; gap: 12px; }
@@ -268,51 +260,6 @@ html .kanban-card.kc-new::after { content: ""; position: absolute; top: -20%; bo
 .calendar-layout { display: grid; grid-template-columns: minmax(0,1fr) minmax(260px,30%); gap: 24px; align-items: start; }
 .calendar-main { background: var(--card-bg); border-radius: var(--radius); padding: 24px; box-shadow: var(--shadow); border: 1px solid var(--border); display: flex; flex-direction: column; }
 .calendar-grid { flex: 1; display: flex; flex-direction: column; }
-.cal-body { flex: 1; }
-.calendar-nav { display: flex; align-items: center; gap: 12px; margin-bottom: 20px; }
-.calendar-nav h2 { flex: 1; text-align: center; font-size: 20px; }
-.cal-header { display: grid; grid-template-columns: repeat(7, 1fr); text-align: center; font-size: 13px; font-weight: 600; color: var(--text-secondary); padding-bottom: 10px; border-bottom: 1px solid var(--border); }
-.cal-body { display: grid; grid-template-columns: repeat(7, 1fr); }
-.cal-day { padding: 6px; border: 1px solid transparent; border-bottom: 1px solid var(--border); border-right: 1px solid var(--border); cursor: pointer; transition: background var(--transition); position: relative; }
-.cal-day:nth-child(7n) { border-right: none; }
-.cal-day:hover { background: #F8F0FF; }
-.cal-day.other-month { color: #ccc; }
-.cal-day.today { background: #F0EAFF; border-color: var(--primary); border-radius: 4px; }
-.cal-day.selected { background: #E8E0FF; border-color: var(--primary); border-radius: 4px; }
-.cal-day .day-number { font-size: 14px; font-weight: 600; margin-bottom: 4px; }
-.cal-day.today .day-number { background: var(--primary); color: #fff; width: 26px; height: 26px; display: flex; align-items: center; justify-content: center; border-radius: 50%; }
-.cal-day .day-events { display: flex; flex-direction: column; gap: 2px; }
-.cal-event-dot { font-size: 10px; padding: 1px 5px; border-radius: 3px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; line-height: 1.4; }
-.cal-event-dot.type-content { background: #6C5CE7; color: #fff; font-size: 11px; font-weight: 600; padding: 3px 7px; border-radius: 4px; cursor: grab; }
-.cal-event-dot.type-content-image { background: #E84393; color: #fff; font-size: 11px; font-weight: 600; padding: 3px 7px; border-radius: 4px; cursor: grab; }
-.cal-event-dot.type-content:active, .cal-event-dot.type-content-image:active { cursor: grabbing; }
-.cal-event-dot.type-content.dragging, .cal-event-dot.type-content-image.dragging { opacity: 0.5; }
-/* Post date has passed: the day goes quiet (plain background, faded chips) with a tilted "โพสต์แล้ว" stamp,
-   so today and the days still to come stand out. */
-html .cal-day.is-posted-day { position: relative; background: #0d141d !important; box-shadow: none; }
-html[data-theme="light"] .cal-day.is-posted-day { background: #f7f9fa !important; }
-html .cal-day.is-posted-day .day-number { color: #6b7c8f; }
-html[data-theme="light"] .cal-day.is-posted-day .day-number { color: #7d8b97; }
-html .cal-day.is-posted-day .day-events { opacity: .55; transition: opacity var(--transition); }
-html .cal-day.is-posted-day:hover .day-events { opacity: .9; }
-.day-posted-badge { margin: 3px 2px 0 auto; padding: 0 6px; border: 1.5px solid #5fd49d; border-radius: 5px; background: transparent; color: #5fd49d;
-    font-size: 10px; font-weight: 700; line-height: 1.5; white-space: nowrap; pointer-events: none; transform: rotate(-10deg); opacity: .9; }
-html[data-theme="light"] .day-posted-badge { border-color: #2FB57A; color: #1f9a63; }
-/* Today: coral, the opposite of the site's teal, so it is the first thing the eye finds. */
-html:not([data-studio="ladyploy"]) .cal-day.today { background: #fff; box-shadow: inset 0 0 0 1.5px #F0642F; border-color: transparent; }
-html[data-theme="dark"]:not([data-studio="ladyploy"]) .cal-day.today { background: #101824; }
-html:not([data-studio="ladyploy"]) .cal-day.today .day-number { background: #F0642F; color: #fff; box-shadow: 0 0 0 4px #fde0d4; }
-html[data-theme="dark"]:not([data-studio="ladyploy"]) .cal-day.today .day-number { box-shadow: 0 0 0 4px rgba(240, 100, 47, .3); }
-.cal-posted-mark { display: inline-flex; align-items: center; justify-content: center; width: 13px; height: 13px; margin-right: 4px; border-radius: 50%;
-    background: #2FB57A; color: #fff; font-size: 9px; font-weight: 800; line-height: 1; vertical-align: 1px; }
-.cal-event-dot.type-post_schedule { background: #00B894; color: #fff; font-weight: 600; }
-.cal-event-dot.type-important { background: #E67E22; color: #fff; font-weight: 600; }
-.cal-event-dot.type-holiday { background: #F39C12; color: #fff; font-weight: 600; }
-.cal-day.has-holiday { background: #F0EAFF; }
-.cal-day.has-content { background: #EDE7FF; }
-.cal-day.has-event { background: #E8F8F5; }
-.cal-day.has-content.has-holiday { background: linear-gradient(135deg, #F0EAFF 50%, #EDE7FF 50%); }
-.cal-day.drag-over { background: #E8DEFF; outline: 2px dashed var(--primary); outline-offset: -2px; }
 .calendar-sidebar { display: flex; flex-direction: column; gap: 16px; }
 .calendar-sidebar .card { padding: 20px; }
 .suggestion-item { padding: 10px 12px; background: var(--bg); border-radius: var(--radius-sm); margin-bottom: 8px; border-left: 3px solid var(--primary); }
@@ -440,13 +387,9 @@ html[data-studio="ladyploy"] .dd.is-today{border:1.5px solid var(--primary);back
 .dash-inbox-lock{font-size:13px;color:var(--text-secondary);margin-bottom:12px;display:flex;gap:8px;align-items:center}
 @media(max-width:900px){.dash-days{grid-template-columns:repeat(7,minmax(0,1fr))}.dash-today{margin-top:0}}
 @media(prefers-reduced-motion:reduce){.dash-chip.is-hot>i:first-child{animation:none}.dd,.dash-chip{transition:none}}
-.cal-day.selected{outline:2px solid var(--primary);outline-offset:-2px}
 .schedule-actions { display:flex; flex-wrap:wrap; gap:6px; align-items:center; margin-top:8px; }
 .schedule-actions input { max-width:100%; padding:6px; font:inherit; color:var(--text); background:var(--card-bg); border:1px solid var(--border); border-radius:6px; }
 .content-tabs .content-tab{white-space:nowrap}
-    .day-tools{display:flex;align-items:center;justify-content:space-between;gap:1px;flex-wrap:wrap}
-    .day-tools .day-number{font:inherit;color:inherit;background:transparent;border:0;cursor:pointer}
-    #add-day-story{width:26px;height:26px;border:0;border-radius:50%;background:var(--primary);color:white;font:600 20px/1 sans-serif;cursor:pointer}
     #picker-panel{margin:auto;width:min(480px,94vw);max-height:85dvh;border:1px solid var(--border);border-radius:16px;padding:20px;background:var(--card-bg);color:var(--text);box-shadow:var(--shadow-lg)}
     #picker-panel[open]{display:flex;flex-direction:column;gap:12px}
     #picker-panel::backdrop{background:rgba(22,18,40,.48)}
@@ -454,7 +397,6 @@ html[data-studio="ladyploy"] .dd.is-today{border:1.5px solid var(--primary);back
     #picker-panel #picker-list{min-height:0;margin:0}
     #picker-error{color:var(--danger)}#picker-error:empty{display:none}
     .calendar-main,.calendar-sidebar,.cal-day,.dashboard-grid>.card { min-width:0; }
-    .cal-header,.cal-body { grid-template-columns:repeat(7,minmax(0,1fr)); }
     .day-summary,.menu-backdrop { display:none; }
     .queue-row,.up-title,.kc-title,#picker-list label span,.de-title { overflow-wrap:anywhere; }
     .calendar-sidebar .story-title { max-width:100%; }
@@ -475,20 +417,13 @@ html[data-studio="ladyploy"] .dd.is-today{border:1.5px solid var(--primary);back
         .stat-icon { width:32px; height:32px; flex:none; font-size:16px; }
         .stat-card:last-child { grid-column:1/-1; }
         .calendar-main { padding:10px; }
-        .calendar-nav { gap:6px; }
-        .calendar-nav h2 { font-size:16px; }
-        .cal-day { padding:3px; min-height:60px; }
-        .cal-day .day-events { display:none; }
-        .day-summary { display:block; font-size:11px; color:var(--text-secondary); }
-        .day-tools { gap:0; }
-        .day-tools .day-number,#add-day-story { min-width:24px; min-height:24px; }
-        .day-posted-badge .dpb-text { display:none; }
         .kanban-card .kc-actions button { min-height:32px; }
         .kanban-column { flex:0 0 min(80%,320px); min-width:0; }
     }
     </style>
-    <link rel="stylesheet" href="midnight.css?v=2">
-    <link rel="stylesheet" href="studios.css?v=7">
+    <link rel="stylesheet" href="midnight.css?v=3">
+    <link rel="stylesheet" href="studios.css?v=8">
+    <link rel="stylesheet" href="calendar.css?v=1">
     <link rel="stylesheet" href="inbox.css?v=1">
     <link rel="stylesheet" href="ideas.css?v=1">
     <link rel="stylesheet" href="christmas.css?v=1">
@@ -774,17 +709,19 @@ html[data-studio="ladyploy"] .dd.is-today{border:1.5px solid var(--primary);back
             <div class="calendar-layout">
                 <div class="calendar-main">
                     <div class="calendar-nav">
-                        <button class="btn btn-icon" id="cal-prev"><i class="fas fa-chevron-left"></i></button>
-                        <h2 id="cal-month-year"></h2>
-                        <button class="btn btn-icon" id="cal-next"><i class="fas fa-chevron-right"></i></button>
+                        <button class="btn btn-sm cal-step" id="cal-prev"></button>
+                        <h2 id="cal-month-year" aria-live="polite"></h2>
                         <button class="btn btn-sm" id="cal-today">วันนี้</button>
+                        <button class="btn btn-sm cal-step" id="cal-next"></button>
                     </div>
+                    <div class="cal-filter" id="cal-filter" role="group" aria-label="แสดงเฉพาะช่องทาง"></div>
                     <div class="calendar-grid">
                         <div class="cal-header">
-                            <span>อา</span><span>จ</span><span>อ</span><span>พ</span><span>พฤ</span><span>ศ</span><span>ส</span>
+                            <span><span class="wd-full">อาทิตย์</span><span class="wd-short">อา</span></span><span><span class="wd-full">จันทร์</span><span class="wd-short">จ</span></span><span><span class="wd-full">อังคาร</span><span class="wd-short">อ</span></span><span><span class="wd-full">พุธ</span><span class="wd-short">พ</span></span><span><span class="wd-full">พฤหัสบดี</span><span class="wd-short">พฤ</span></span><span><span class="wd-full">ศุกร์</span><span class="wd-short">ศ</span></span><span><span class="wd-full">เสาร์</span><span class="wd-short">ส</span></span>
                         </div>
                         <div class="cal-body" id="cal-body"></div>
                     </div>
+                    <p class="cal-legend"><span><i class="fas fa-dharmachakra" aria-hidden="true"></i> วันพระ</span><span><i class="fas fa-star" aria-hidden="true"></i> วันสำคัญ</span><span>ลากงานไปวันอื่นเพื่อย้ายวันได้</span></p>
                 </div>
                 <div class="calendar-sidebar">                    <div class="card">
                         <h3><i class="fas fa-list"></i> กำหนดการวันที่เลือก</h3>
@@ -987,11 +924,11 @@ html[data-studio="ladyploy"] .dd.is-today{border:1.5px solid var(--primary);back
     </dialog>
     <dialog id="picker-panel" aria-labelledby="picker-heading">
         <h3 id="picker-heading">เพิ่มงานลงวันที่ <span id="picker-date"></span></h3>
-        <p>งานที่เพิ่มจะเปลี่ยนสถานะเป็น “โพสต์แล้ว” ทันที</p>
+        <p>กดเลือกช่องทางที่จะลงของแต่ละงาน ลงหลายที่ก็กดได้มากกว่า 1 ปุ่ม · งานที่เพิ่มจะเปลี่ยนสถานะเป็น “โพสต์แล้ว” ทันที</p>
         <input id="picker-search" autofocus placeholder="ค้นหาเนื้อเรื่อง" aria-label="ค้นหาเนื้อเรื่อง" oninput="renderPicker()">
         <div id="picker-list"></div>
         <p id="picker-error" role="alert"></p>
-        <footer><button type="button" class="btn btn-secondary" onclick="byId('picker-panel').close()">ยกเลิก</button>
+        <footer><div class="pick-summary" id="picker-summary" aria-live="polite"></div><button type="button" class="btn btn-secondary" onclick="byId('picker-panel').close()">ยกเลิก</button>
         <button id="picker-save" class="btn btn-primary"></button></footer>
     </dialog>
     <div class="modal-overlay" id="modal-content">
@@ -1031,6 +968,10 @@ html[data-studio="ladyploy"] .dd.is-today{border:1.5px solid var(--primary);back
                         <label>วันที่จะโพสต์</label>
                         <input type="date" id="content-post-date">
                     </div>
+                </div>
+                <div class="form-group">
+                    <label id="content-platforms-label">ลงที่ไหน</label>
+                    <div id="content-platforms"></div>
                 </div>
                 <div class="form-group">
                     <label>เนื้อหา</label>
@@ -1286,8 +1227,24 @@ const VERIFIED_LUNAR_DATES = {
         sartThai: { month: 9, day: 11 },
         // https://www.tatnews.org/2026/11/loi-krathong-2026-lights-up-thailands-rivers-and-historic-cities/
         loyKrathong: { month: 10, day: 24 }
+    },
+    2027: {
+        // https://www.sanook.com/campus/1433327/ (30 Sep = waning 15 of month 10; 13 Nov = Loy Krathong)
+        sartThai: { month: 8, day: 30 },
+        loyKrathong: { month: 10, day: 13 }
     }
 };
+// First day (waxing 1) of each Thai lunar month. All 50 holy days of 2027 from these dates match
+// https://www.sanook.com/campus/1433327/ ; outside this range the calendar shows no lunar day.
+const LUNAR_MONTH_STARTS = ['2026-11-10', '2026-12-10', '2027-01-08', '2027-02-07', '2027-03-08', '2027-04-07', '2027-05-06',
+    '2027-06-05', '2027-07-04', '2027-08-03', '2027-09-01', '2027-10-01', '2027-10-30', '2027-11-29', '2027-12-28', '2028-01-01'];
+function lunarDay(dateStr) {
+    const i = LUNAR_MONTH_STARTS.findLastIndex(s => s <= dateStr);
+    if (i < 0 || i === LUNAR_MONTH_STARTS.length - 1) return null;
+    const gap = (from, to) => Math.round((Date.parse(to) - Date.parse(from)) / 86400000);
+    const day = gap(LUNAR_MONTH_STARTS[i], dateStr) + 1, length = gap(LUNAR_MONTH_STARTS[i], LUNAR_MONTH_STARTS[i + 1]);
+    return { text: day <= 15 ? 'ขึ้น ' + day + ' ค่ำ' : 'แรม ' + (day - 15) + ' ค่ำ', holy: day === 8 || day === 15 || day === 23 || (day === length && length >= 29) };
+}
 function importantDatesForYear(year) {
     return IMPORTANT_DATES.flatMap(h => {
         if (!h.lunarKey) return [h];
@@ -1739,6 +1696,7 @@ function initQuill() {
 
 document.getElementById('btn-new-content').addEventListener('click', function() { openContentModal(); });
 
+let editorPlatforms = new Set();
 function openContentModal(content) {
     initQuill();
     var modal = document.getElementById('modal-content');
@@ -1752,6 +1710,7 @@ function openContentModal(content) {
         fillStatusSelect(document.getElementById('content-status'), content.status);
         document.getElementById('content-post-date').value = content.postDate || '';
         quill.root.innerHTML = content.content || '';
+        editorPlatforms = new Set(content.platforms);
         deleteBtn.style.display = 'inline-flex';
     } else {
         titleEl.textContent = 'สร้างเนื้อเรื่องใหม่';
@@ -1761,19 +1720,35 @@ function openContentModal(content) {
         fillStatusSelect(document.getElementById('content-status'), studio().defaultStatus);
         document.getElementById('content-post-date').value = '';
         quill.root.innerHTML = '';
+        editorPlatforms = new Set();
         deleteBtn.style.display = 'none';
     }
-    modal.classList.add('show');
+    // Undo must never bring back the story that was open before this one.
+    quill.update('silent'); quill.history.clear();
+    byId('content-platforms').replaceChildren(platformButtons(editorPlatforms, null, 'content-platforms-label'));
+    openModal('modal-content');
 }
 
 window.openContentForEdit = function(id) {
     data = loadData();
     var content = data.contents.find(function(c) { return c.id === id; });
-    if (content) {
-        navigateTo('content');
-        setTimeout(function() { openContentModal(content); }, 100);
-    }
+    // Opens on top of the current page, so closing it leaves you where you were.
+    if (content) openContentModal(content);
 };
+// Redraw whichever page is open after a story changes.
+function refreshActivePage() {
+    const draw = { dashboard: renderDashboard, content: renderContentList, workflow: renderKanban, calendar: renderCalendar }[activePage()];
+    if (draw) draw();
+}
+// A second click while saving would create the same item twice.
+function onceAtATime(buttonId, action) {
+    const btn = document.getElementById(buttonId);
+    btn.addEventListener('click', async function() {
+        if (btn.disabled) return;
+        btn.disabled = true;
+        try { await action(); } finally { btn.disabled = false; }
+    });
+}
 
 // Studios without a member list (Ladyploy) keep whatever was stored and never take
 // the hidden select's default value.
@@ -1781,7 +1756,7 @@ function chosenAssignee(selectId, previous) {
     return studio().members.length ? document.getElementById(selectId).value : (previous || null);
 }
 
-document.getElementById('btn-save-content').addEventListener('click', async function() {
+onceAtATime('btn-save-content', async function() {
     var id = document.getElementById('content-id').value;
     var title = document.getElementById('content-title').value.trim();
     if (!title) { showToast('กรุณาใส่ชื่อเรื่อง'); return; }
@@ -1796,8 +1771,11 @@ document.getElementById('btn-save-content').addEventListener('click', async func
             data.contents[idx].assignedTo = chosenAssignee('content-assigned', data.contents[idx].assignedTo);
             data.contents[idx].status = document.getElementById('content-status').value;
             data.contents[idx].postDate = document.getElementById('content-post-date').value;
+            data.contents[idx].platforms = platformList(editorPlatforms);
             data.contents[idx].updatedAt = now;
             item = data.contents[idx];
+            // Clearing the date here is the same as taking it off the calendar: give back the earlier status.
+            if (!item.postDate && item.status === 'posted' && item.calendarPreviousStatus) restoreCalendarStatus(item);
         }
     } else {
         item = {
@@ -1805,6 +1783,7 @@ document.getElementById('btn-save-content').addEventListener('click', async func
             assignedTo: chosenAssignee('content-assigned', null),
             status: document.getElementById('content-status').value,
             postDate: document.getElementById('content-post-date').value,
+            platforms: platformList(editorPlatforms),
             createdAt: now, updatedAt: now, voiced: false, studioId: currentStudio
         };
         data.contents.push(item);
@@ -1812,11 +1791,11 @@ document.getElementById('btn-save-content').addEventListener('click', async func
     saveData(data);
     if(!await saveContent(item)) return;
     closeModal('modal-content');
-    renderContentList();
+    refreshActivePage();
     showToast(id ? 'บันทึกเรียบร้อย' : 'สร้างเนื้อเรื่องใหม่แล้ว');
 });
 
-document.getElementById('btn-delete-content').addEventListener('click', async function() {
+onceAtATime('btn-delete-content', async function() {
     var id = document.getElementById('content-id').value;
     if (!id) return;
     if (!confirm('ต้องการลบเนื้อเรื่องนี้?')) return;
@@ -1826,12 +1805,12 @@ document.getElementById('btn-delete-content').addEventListener('click', async fu
     data.contents = data.contents.filter(function(c) { return c.id !== id; });
     saveData(data);
     closeModal('modal-content');
-    renderContentList();
+    refreshActivePage();
     showToast(result === 'missing' ? 'ไม่พบงานนี้ใน ' + studio().name + ' แล้ว (อาจถูกลบไปก่อนหน้า)' : 'ลบเนื้อเรื่องแล้ว');
 });
 
-document.getElementById('btn-cancel-content').addEventListener('click', function() { closeModal('modal-content'); });
-document.getElementById('close-content-modal').addEventListener('click', function() { closeModal('modal-content'); });
+document.getElementById('btn-cancel-content').addEventListener('click', function() { dismissModal('modal-content'); });
+document.getElementById('close-content-modal').addEventListener('click', function() { dismissModal('modal-content'); });
 
 function renderKanban() {
     data = loadData();
@@ -1853,12 +1832,12 @@ function renderKanban() {
                     kanbanBadge = '<div style="margin-top:8px"><span class="image-badge"><i class="fas fa-video"></i> คอนเทนต์วิดีโอ</span></div>';
                 }
                 var fresh = c.status !== 'posted' && isNewWork(c);
-                return '<div class="kanban-card' + (fresh ? ' kc-new' : '') + '" draggable="true" data-id="' + c.id + '" ondblclick="openContentForEdit(\'' + c.id + '\')">' +
+                return '<div class="kanban-card' + (fresh ? ' kc-new' : '') + '" draggable="true" data-id="' + c.id + '" ondblclick="if(!event.target.closest(\'button\'))openContentForEdit(\'' + c.id + '\')">' +
                     (fresh ? '<span class="kc-new-badge">ใหม่</span>' : '') +
                     '<div class="kc-title">' + esc(c.title) + '</div>' +
                     '<div class="kc-meta">' + (studio().members.length ? '<div class="kc-avatar" style="background:' + color + '">' + esc(initial) + '</div>' : '') +
                     '<span>' + (c.postDate ? formatDateShort(c.postDate) : '') + '</span></div>' +
-                    kanbanBadge +
+                    kanbanBadge + platformTags(c) +
                     '<div class="kc-actions"><button onclick="event.stopPropagation();openContentForEdit(\'' + c.id + '\')">' +
                     '<i class="fas fa-edit"></i> แก้ไข</button><button onclick="openStatusModal(\''+safeId(c.id)+'\')">ย้ายสถานะ</button></div></div>';
             }).join('');
@@ -1880,10 +1859,10 @@ window.openStatusModal = function(id) {
     fillStatusSelect(document.getElementById('new-status'), content.status);
     document.getElementById('new-assigned').value = content.assignedTo;
     document.getElementById('modal-status').dataset.contentId = id;
-    document.getElementById('modal-status').classList.add('show');
+    openModal('modal-status');
 };
 
-document.getElementById('btn-save-status').addEventListener('click', async function() {
+onceAtATime('btn-save-status', async function() {
     var id = document.getElementById('modal-status').dataset.contentId;
     data = loadData();
     var content = data.contents.find(function(c) { return c.id === id; });
@@ -1899,8 +1878,8 @@ document.getElementById('btn-save-status').addEventListener('click', async funct
     showToast('เปลี่ยนสถานะแล้ว');
 });
 
-document.getElementById('btn-cancel-status').addEventListener('click', function() { closeModal('modal-status'); });
-document.getElementById('close-status-modal').addEventListener('click', function() { closeModal('modal-status'); });
+document.getElementById('btn-cancel-status').addEventListener('click', function() { dismissModal('modal-status'); });
+document.getElementById('close-status-modal').addEventListener('click', function() { dismissModal('modal-status'); });
 
 function initCalendar() {
     var now = new Date();
@@ -1932,7 +1911,10 @@ document.getElementById('cal-today').addEventListener('click', function() {
 
 function renderCalendar() {
     data = loadData();
-    document.getElementById('cal-month-year').textContent = THAI_MONTHS[currentCalMonth] + ' ' + (currentCalYear + 543);
+    document.getElementById('cal-month-year').innerHTML = THAI_MONTHS[currentCalMonth] + ' <span>' + (currentCalYear + 543) + '</span>';
+    byId('cal-prev').innerHTML = '<i class="fas fa-chevron-left" aria-hidden="true"></i> ' + THAI_MONTHS_SHORT[(currentCalMonth + 11) % 12];
+    byId('cal-next').innerHTML = THAI_MONTHS_SHORT[(currentCalMonth + 1) % 12] + ' <i class="fas fa-chevron-right" aria-hidden="true"></i>';
+    renderCalendarFilter();
     var firstDay = new Date(currentCalYear, currentCalMonth, 1).getDay();
     var daysInMonth = new Date(currentCalYear, currentCalMonth + 1, 0).getDate();
     var daysInPrev = new Date(currentCalYear, currentCalMonth, 0).getDate();
@@ -1954,7 +1936,6 @@ function renderCalendar() {
         } else if (dayCount <= daysInMonth) {
             dayNum = dayCount;
             dateStr = currentCalYear + '-' + String(currentCalMonth+1).padStart(2,'0') + '-' + String(dayNum).padStart(2,'0');
-            if (dateStr === todayStr) classes += ' today';
             dayCount++;
         } else {
             dayNum = nextMonthDay++;
@@ -1963,36 +1944,40 @@ function renderCalendar() {
             dateStr = ny + '-' + String(nm+1).padStart(2,'0') + '-' + String(dayNum).padStart(2,'0');
             classes += ' other-month';
         }
+        if (dateStr === todayStr) classes += ' today';
+        if (i % 7 === 0) classes += ' is-sun';
+        if (i % 7 === 6) classes += ' is-sat';
         if (dateStr === selectedCalDate) classes += ' selected';
         var dayEvents = getEventsForDate(dateStr);
         var holidays = getHolidaysForDate(dateStr);
         var scheduledContents = data.contents.filter(function(c) { return c.postDate === dateStr; });
-        if (holidays.length > 0) classes += ' has-holiday';
-        if (scheduledContents.length > 0) classes += ' has-content';
-        if (dayEvents.length > 0) classes += ' has-event';
         // A past day with clips or scheduled posts: everything there has gone out on the page.
         var dayPosted = dateStr < todayStr && (scheduledContents.length > 0 || dayEvents.some(function(ev) { return ev.type === 'post_schedule'; }));
         if (dayPosted) classes += ' is-posted-day';
-        var eventsHtml = '';
-        holidays.forEach(function(h) { eventsHtml += '<div class="cal-event-dot type-holiday">' + esc(h.name) + '</div>'; });
-        dayEvents.forEach(function(ev) {
-            var evPosted = dayPosted && ev.type === 'post_schedule';
-            eventsHtml += '<div class="cal-event-dot type-' + ev.type + (evPosted ? ' is-posted' : '') + '">' + (evPosted ? '<span class="cal-posted-mark" aria-hidden="true">✓</span>' : '') + esc(ev.title) + '</div>';
+        // One chip per platform, so a story going to both the page and YouTube shows twice.
+        var chips = [];
+        if (calPlatform === 'all') dayEvents.forEach(function(ev) {
+            chips.push('<div class="cal-chip ' + (ev.type === 'post_schedule' ? 'is-event' : 'is-important') + '" title="' + esc(ev.title) + '"><span class="pf-ico"><i class="fas ' + (ev.type === 'post_schedule' ? 'fa-paper-plane' : 'fa-flag') + '" aria-hidden="true"></i></span><span class="chip-text">' + esc(ev.title) + '</span></div>');
         });
-        scheduledContents.forEach(function(c) {
-            var dotType = c.status === 'making_image' ? 'type-content-image' : 'type-content';
-            // Everything on the calendar is already scheduled on the page, so a past post date means it has gone out.
-            var posted = dateStr < todayStr;
-            eventsHtml += '<div class="cal-event-dot ' + dotType + (posted ? ' is-posted' : '') + '" draggable="true" data-content-id="' + c.id + '" title="' + esc(c.title) + ' — ' + (posted ? 'โพสต์แล้ว' : statusLabel(c.status)) + '">' +
-                (posted ? '<span class="cal-posted-mark" aria-label="โพสต์แล้ว">✓</span>' : '') + esc(c.title) + '</div>';
+        Object.keys(PLATFORMS).concat('none').forEach(function(p) {
+            if (calPlatform !== 'all' && calPlatform !== p) return;
+            scheduledContents.filter(function(c) { return platformKeys(c).includes(p); }).forEach(function(c) {
+                var where = p === 'none' ? 'ยังไม่ระบุช่องทาง' : 'ลง ' + PLATFORMS[p].name;
+                chips.push('<div class="cal-chip pf-' + p + '" draggable="true" data-content-id="' + safeId(c.id) + '" title="' + esc(where + ': ' + c.title) + '">' +
+                    platformIcon(p) + '<span class="visually-hidden">' + where + ': </span><span class="chip-text">' + esc(c.title) + '</span></div>');
+            });
         });
+        var hidden = chips.length > 4 ? chips.length - 3 : 0;
+        var lunar = lunarDay(dateStr), note = '';
+        if (holidays.length) note = '<div class="day-note is-holiday" title="' + esc(holidays.map(function(h) { return h.name; }).join(', ') + (lunar ? ' · ' + lunar.text : '')) + '"><i class="fas fa-star" aria-hidden="true"></i>' + esc(holidays[0].name) + '</div>';
+        else if (lunar) note = '<div class="day-note' + (lunar.holy ? ' is-holy" title="วันพระ ' + lunar.text : '') + '">' + (lunar.holy ? '<i class="fas fa-dharmachakra" aria-hidden="true"></i><span class="visually-hidden">วันพระ </span>' : '') + lunar.text + '</div>';
         html += '<div class="' + classes + '" data-date="' + dateStr + '" onclick="selectCalDate(\'' + dateStr + '\')">' +
             '<div class="day-tools"><button type="button" class="day-number" aria-label="เลือกวันที่ ' + formatDate(dateStr) + '">' + dayNum + '</button>' +
+            (dateStr === todayStr ? '<span class="cal-now">วันนี้</span>' : '') +
             (dayPosted ? '<span class="day-posted-badge" title="โพสต์แล้ว">✓<span class="dpb-text"> โพสต์แล้ว</span></span>' : '') +
-            (dateStr === selectedCalDate ? '<button type="button" id="add-day-story" aria-haspopup="dialog" aria-label="เพิ่มงานลงวันที่ ' + formatDate(dateStr) + '" onclick="event.stopPropagation();openPicker()">+</button>' : '') +
-            '</div><div class="day-events">' + eventsHtml + '</div>' +
-            (dayEvents.length + scheduledContents.length ? '<span class="day-summary">' + (dayEvents.length + scheduledContents.length) + ' งาน</span>' : '') +
-            (holidays.length ? '<span class="day-summary" aria-label="วันสำคัญ">★</span>' : '') + '</div>';
+            '<button type="button" class="cal-add"' + (dateStr === selectedCalDate ? ' id="add-day-story"' : ' tabindex="-1"') + ' aria-haspopup="dialog" aria-label="เพิ่มงานลงวันที่ ' + formatDate(dateStr) + '" onclick="event.stopPropagation();addStoryOn(\'' + dateStr + '\')">+</button>' +
+            '</div>' + (note || '<div class="day-note"></div>') +
+            '<div class="day-events">' + (hidden ? chips.slice(0, 3) : chips).join('') + (hidden ? '<span class="cal-more">+' + hidden + '<span class="more-word"> รายการ</span></span>' : '') + '</div></div>';
     }
     document.getElementById('cal-body').innerHTML = html;
     initCalendarDragDrop();
@@ -2001,19 +1986,40 @@ function renderCalendar() {
     renderDayEvents();
 }
 
+function addStoryOn(dateStr) {
+    selectedCalDate = dateStr;
+    renderCalendar();
+    openPicker();
+}
+let calPlatform = 'all';
+function renderCalendarFilter() {
+    const month = currentCalYear + '-' + String(currentCalMonth + 1).padStart(2, '0');
+    const rows = loadData().contents.filter(c => (c.postDate || '').startsWith(month));
+    const box = byId('cal-filter');
+    box.replaceChildren(...['all', ...Object.keys(PLATFORMS), 'none'].map(p => {
+        const n = p === 'all' ? rows.length : rows.filter(c => platformKeys(c).includes(p)).length;
+        const btn = document.createElement('button');
+        btn.type = 'button'; btn.className = 'pf-btn pf-' + p;
+        btn.setAttribute('aria-pressed', String(calPlatform === p));
+        btn.innerHTML = (p === 'all' ? '' : platformGlyph(p)) + (p === 'all' ? 'ทุกช่องทาง' : p === 'none' ? 'ยังไม่ระบุ' : PLATFORMS[p].name) + ' <b>' + n + '</b>';
+        btn.onclick = () => { calPlatform = p; renderCalendar(); };
+        return btn;
+    }));
+}
+
 function initCalendarDragDrop() {
     var calBody = document.getElementById('cal-body');
     if(calBody.dataset.bound)return;
     calBody.dataset.bound='1';
     calBody.addEventListener('dragstart', function(e) {
-        var dot = e.target.closest('.cal-event-dot[data-content-id]');
+        var dot = e.target.closest('.cal-chip[data-content-id]');
         if (!dot) return;
         e.dataTransfer.setData('text/plain', dot.dataset.contentId);
         e.dataTransfer.effectAllowed = 'move';
         setTimeout(function() { dot.classList.add('dragging'); }, 0);
     });
     calBody.addEventListener('dragend', function(e) {
-        var dot = e.target.closest('.cal-event-dot[data-content-id]');
+        var dot = e.target.closest('.cal-chip[data-content-id]');
         if (dot) dot.classList.remove('dragging');
         calBody.querySelectorAll('.cal-day.drag-over').forEach(function(d) { d.classList.remove('drag-over'); });
     });
@@ -2112,6 +2118,17 @@ function scheduledStoryRow(story) {
     title.textContent = story.title;
     title.onclick = () => openContentForEdit(story.id);
     row.querySelector('.de-type').textContent = statusLabel(story.status);
+    const where = document.createElement('div'), chosen = new Set(story.platforms);
+    where.className = 'de-platforms'; where.innerHTML = '<span>ลงที่ไหน</span>';
+    where.append(platformButtons(chosen, async () => {
+        if (row.inert) return;
+        row.inert = true;
+        const updated = {...story, platforms: platformList(chosen), updatedAt: new Date().toISOString()};
+        try { if (await saveContent(updated)) { Object.assign(story, updated); showToast('บันทึกช่องทางแล้ว'); } }
+        catch { showToast('บันทึกช่องทางไม่สำเร็จ กรุณาลองอีกครั้ง'); }
+        finally { row.inert = false; renderCalendar(); }
+    }));
+    row.querySelector('.de-type').after(where);
     const actions = row.querySelector('.schedule-actions'), form = row.querySelector('form');
     const [move, remove] = actions.querySelectorAll('button');
     const input = form.querySelector('input'), oldDate = story.postDate;
@@ -2192,7 +2209,7 @@ function openEventModal(event) {
         document.getElementById('event-description').value = '';
         deleteBtn.style.display = 'none';
     }
-    modal.classList.add('show');
+    openModal('modal-event');
 }
 
 window.openEventForEdit = function(id) {
@@ -2201,7 +2218,7 @@ window.openEventForEdit = function(id) {
     if (event) openEventModal(event);
 };
 
-document.getElementById('btn-save-event').addEventListener('click', async function() {
+onceAtATime('btn-save-event', async function() {
     var id = document.getElementById('event-id').value;
     var title = document.getElementById('event-title').value.trim();
     var date = document.getElementById('event-date').value;
@@ -2225,7 +2242,7 @@ document.getElementById('btn-save-event').addEventListener('click', async functi
     showToast(id ? 'บันทึกเรียบร้อย' : 'เพิ่มกำหนดการแล้ว');
 });
 
-document.getElementById('btn-delete-event').addEventListener('click', async function() {
+onceAtATime('btn-delete-event', async function() {
     var id = document.getElementById('event-id').value;
     if (!id) return;
     if (!confirm('ต้องการลบกำหนดการนี้?')) return;
@@ -2238,24 +2255,41 @@ document.getElementById('btn-delete-event').addEventListener('click', async func
     showToast('ลบกำหนดการแล้ว');
 });
 
-document.getElementById('btn-cancel-event').addEventListener('click', function() { closeModal('modal-event'); });
-document.getElementById('close-event-modal').addEventListener('click', function() { closeModal('modal-event'); });
+document.getElementById('btn-cancel-event').addEventListener('click', function() { dismissModal('modal-event'); });
+document.getElementById('close-event-modal').addEventListener('click', function() { dismissModal('modal-event'); });
 
 function closeModal(id) { document.getElementById(id).classList.remove('show'); }
+// What the form held when it opened, to know whether closing would lose typing.
+function modalState(id) {
+    return JSON.stringify([...document.getElementById(id).querySelectorAll('input[id],select[id],textarea[id]')].map(f => f.value)
+        .concat(id === 'modal-content' ? [quill.root.innerHTML, platformList(editorPlatforms).join()] : []));
+}
+function openModal(id) {
+    const modal = document.getElementById(id);
+    modal.classList.add('show');
+    modal.dataset.before = modalState(id);
+}
+function dismissModal(id) {
+    if (id !== 'modal-status' && document.getElementById(id).dataset.before !== modalState(id) && !confirm('ยังไม่ได้บันทึก ปิดแล้วที่แก้ไว้จะหาย ต้องการปิดไหม?')) return;
+    closeModal(id);
+}
 
 function esc(str) {
     if (!str) return '';
     var div = document.createElement('div');
     div.textContent = str;
-    return div.innerHTML;
+    return div.innerHTML.replace(/"/g, '&quot;'); // also used inside attributes
 }
 
 document.querySelectorAll('.modal-overlay').forEach(function(overlay) {
-    overlay.addEventListener('click', function(e) { if (e.target === overlay) overlay.classList.remove('show'); });
+    // Only a click that starts and ends on the backdrop closes it (not a text selection dragged outside).
+    let pressed = false;
+    overlay.addEventListener('mousedown', function(e) { pressed = e.target === overlay; });
+    overlay.addEventListener('click', function(e) { if (pressed && e.target === overlay) dismissModal(overlay.id); });
 });
 
 document.addEventListener('keydown', function(e) {
-    if (e.key === 'Escape') document.querySelectorAll('.modal-overlay.show').forEach(function(m) { m.classList.remove('show'); });
+    if (e.key === 'Escape') document.querySelectorAll('.modal-overlay.show').forEach(function(m) { dismissModal(m.id); });
 });
 
 function isCalendarScheduled(c) {
@@ -2427,10 +2461,45 @@ for(const id of ['content-search','content-filter-status','content-filter-member
 // Store versioned queue metadata as a non-rendering prefix in the existing rich-text field.
 // This keeps each move atomic with its status, without a database schema migration.
 const metaPattern = /^<!--teamflow-queue:v1 ([a-z]+) (\d+)(?: (waiting_clip|making_clip|making_image|ready))?-->/;
+// Where a story is posted. Kept in its own comment after the queue one: no database change,
+// and a tab still running the older page carries it along untouched.
+const PLATFORMS = {
+    facebook: { name: 'เพจ Facebook', icon: 'fab fa-facebook-f' },
+    youtube: { name: 'YouTube', icon: 'fab fa-youtube' },
+    tiktok: { name: 'TikTok', icon: 'fab fa-tiktok' }
+};
+const platformPattern = /^<!--teamflow-platforms:([a-z,]*)-->/;
+function platformList(values) { const has = new Set(values || []); return Object.keys(PLATFORMS).filter(p => has.has(p)); }
+function platformKeys(c) { const list = platformList(c.platforms); return list.length ? list : ['none']; }
+function platformGlyph(p) { return '<i class="' + (PLATFORMS[p]?.icon || 'fas fa-question') + '" aria-hidden="true"></i>'; }
+function platformIcon(p) { return '<span class="pf-ico">' + platformGlyph(p) + '</span>'; }
+function platformTags(c) {
+    const list = platformList(c.platforms);
+    return list.length ? '<div class="pf-tags">' + list.map(p => '<span class="pf-tag pf-' + p + '">' + platformIcon(p) + PLATFORMS[p].name + '</span>').join('') + '</div>' : '';
+}
+// Toggle buttons bound to a Set of platform ids.
+function platformButtons(chosen, onChange, labelId) {
+    const group = document.createElement('div');
+    group.className = 'pf-group'; group.setAttribute('role', 'group');
+    if (labelId) group.setAttribute('aria-labelledby', labelId); else group.setAttribute('aria-label', 'ลงที่ไหน');
+    for (const [p, info] of Object.entries(PLATFORMS)) {
+        const btn = document.createElement('button');
+        btn.type = 'button'; btn.className = 'pf-btn pf-' + p; btn.innerHTML = platformGlyph(p) + info.name;
+        btn.setAttribute('aria-pressed', String(chosen.has(p)));
+        btn.onclick = () => {
+            if (!chosen.delete(p)) chosen.add(p);
+            btn.setAttribute('aria-pressed', String(chosen.has(p)));
+            if (onChange) onChange();
+        };
+        group.append(btn);
+    }
+    return group;
+}
 function unpackContent(row) {
     originalRows.set(row.id,row);
     const body=row.content||'', metadata=body.match(metaPattern);
-    return {id:row.id,title:row.title,content:metadata?body.slice(metadata[0].length):body,
+    const rest=metadata?body.slice(metadata[0].length):body, where=rest.match(platformPattern);
+    return {id:row.id,title:row.title,content:where?rest.slice(where[0].length):rest,platforms:platformList(where?.[1].split(',')),
         assignedTo:row.assigned_to,status:row.status,postDate:row.post_date,createdAt:row.created_at,
         updatedAt:row.updated_at,voiced:!!row.voiced,studioId:rowStudio(row),rank:metadata?.[1] || legacyRank(row),
         postedAt:metadata?Number(metadata[2]):(row.status==='posted'?Date.parse(row.updated_at || row.created_at)||0:0),
@@ -2517,8 +2586,9 @@ async function saveContent(c) {
     if (c.calendarPreviousStatus === undefined) c.calendarPreviousStatus = old ? unpackContent(old).calendarPreviousStatus : null;
     if (c.status !== 'posted') c.calendarPreviousStatus = null;
     if(!c.rank || (old && c.status!==old.status && c.rank===unpackContent(old).rank)) setQueuePosition(c,c.status);
+    const platforms = platformList(c.platforms || (old && unpackContent(old).platforms));
     const returnStatus = c.calendarPreviousStatus ? ' '+c.calendarPreviousStatus : '';
-    const row={id:c.id,title:c.title,content:'<!--teamflow-queue:v1 '+c.rank+' '+(c.postedAt||0)+returnStatus+'-->'+(c.content||''),
+    const row={id:c.id,title:c.title,content:'<!--teamflow-queue:v1 '+c.rank+' '+(c.postedAt||0)+returnStatus+'-->'+(platforms.length?'<!--teamflow-platforms:'+platforms.join()+'-->':'')+(c.content||''),
         // assigned_to is NOT NULL in production; studios without members store ''.
         assigned_to:c.assignedTo||'',status:c.status,post_date:c.postDate||null,created_at:c.createdAt,updated_at:c.updatedAt,voiced:!!c.voiced};
     if(studiosEnabled) row.studio_id=c.studioId;
@@ -2589,21 +2659,29 @@ function renderPicker() {
     rows.sort((a,b)=>priority(a)-priority(b)||a.title.localeCompare(b.title,'th'));
     list.replaceChildren();
     for(const c of rows) {
-        const label=document.createElement('label'), input=document.createElement('input'), text=document.createElement('span'), detail=document.createElement('small');
-        input.type='checkbox';input.checked=checkedStories.has(c.id);
-        input.onchange=()=>{if(input.checked)checkedStories.add(c.id);else checkedStories.delete(c.id);updatePickerButton();};
+        const row=document.createElement('div'), label=document.createElement('label'), input=document.createElement('input'), text=document.createElement('span'), detail=document.createElement('small');
+        if(!pickerPlatforms.has(c.id)) pickerPlatforms.set(c.id,new Set(c.platforms));
+        const chosen=pickerPlatforms.get(c.id);
+        const mark=()=>{const on=checkedStories.has(c.id);input.checked=on;row.classList.toggle('is-picked',on);row.classList.toggle('needs-platform',on&&!chosen.size);updatePickerButton();};
+        row.className='pick-row';input.type='checkbox';
+        input.onchange=()=>{if(input.checked)checkedStories.add(c.id);else checkedStories.delete(c.id);mark();};
         text.textContent=c.title;detail.textContent=statusLabel(c.status)+' · '+(c.postDate?'ย้ายจาก '+formatDateShort(c.postDate):'ยังไม่เลือกวัน');
-        text.append(detail);label.append(input,text);list.append(label);
+        // Choosing a platform also picks the story.
+        text.append(detail);label.append(input,text);row.append(label,platformButtons(chosen,()=>{if(chosen.size)checkedStories.add(c.id);mark();}));list.append(row);mark();
     }
     if(!rows.length) list.textContent='ไม่พบงานที่เลือกได้';
     updatePickerButton();
 }
 function updatePickerButton(){
+    const picked=[...checkedStories].map(id=>pickerPlatforms.get(id)||new Set()), missing=picked.filter(s=>!s.size).length;
     byId('picker-save').textContent='บันทึก '+checkedStories.size+' งาน';
-    byId('picker-save').disabled=!checkedStories.size;
+    byId('picker-save').disabled=!picked.length||missing>0;
+    byId('picker-summary').innerHTML=Object.entries(PLATFORMS).map(([p,info])=>[info.name,picked.filter(s=>s.has(p)).length]).filter(x=>x[1]).map(([name,n])=>'<span>'+name+' '+n+'</span>').join('')+
+        (missing?'<span class="is-missing">อีก '+missing+' งานยังไม่เลือกช่องทาง</span>':'');
 }
+const pickerPlatforms=new Map();
 function openPicker(){
-    checkedStories.clear();
+    checkedStories.clear(); pickerPlatforms.clear();
     byId('picker-search').value='';
     byId('picker-error').textContent='';
     byId('picker-date').textContent=formatDate(selectedCalDate);
@@ -2621,7 +2699,7 @@ byId('picker-save').onclick=async function(){
         for(const id of ids) {
             const original=loadData().contents.find(c=>c.id===id);
             if(!original || original.status==='posted') { checkedStories.delete(id); continue; }
-            const updated={...original, postDate:date, updatedAt:new Date().toISOString()};
+            const updated={...original, platforms:platformList(pickerPlatforms.get(id)), postDate:date, updatedAt:new Date().toISOString()};
             updated.calendarPreviousStatus = original.status;
             setQueuePosition(updated,'posted');
             // Save status, date and posted timestamp together with concurrency protection.
