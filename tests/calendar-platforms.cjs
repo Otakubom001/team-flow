@@ -41,6 +41,13 @@ const run = code => vm.runInContext(code, ctx);
     run("movePlatforms(c, ['facebook'], null)");
     assert.deepEqual(await reload(), [null, null, [], '<p>Body</p>']);
     assert.deepEqual([...run('c.platforms')], ['facebook'], 'the plan stays after leaving the calendar');
+    // The "+" dialog: nothing already on the calendar, newest first, episodes in order.
+    vm.runInContext(cut('function pickerStories', 'function renderPicker'), ctx);
+    const s = (id, title, createdAt, more) => ({ id, title, createdAt, status: 'ready', postDate: null, ...more });
+    ctx.list = [s('old', 'Old', '2026-11-01'), s('e2', 'Cat ตอนที่ 2', '2026-12-20T10:00:02Z'), s('e1', 'Cat ตอนที่ 1', '2026-12-20T10:00:01Z'), s('new', 'New', '2026-12-31'),
+        s('dated', 'Dated', '2027-01-01', { postDate: '2027-01-03' }), s('posted', 'Posted', '2027-01-01', { status: 'posted' })];
+    assert.deepEqual([...run("pickerStories(list, '').map(c => c.id)")], ['new', 'e1', 'e2', 'old']);
+    assert.deepEqual([...run("pickerStories(list, 'dated')")], []);
     const holy = { 1: [1,7,15,22,30], 2: [6,14,21], 3: [1,7,15,22,30], 4: [6,14,21,29], 5: [5,13,20,28], 6: [4,12,19,27], 7: [3,11,18,26],
         8: [2,10,17,25,31], 9: [8,15,23,30], 10: [8,15,23,29], 11: [6,13,21,28], 12: [6,13,21,27] };
     for (let d = new Date(Date.UTC(2027, 0, 1)); d.getUTCFullYear() === 2027; d.setUTCDate(d.getUTCDate() + 1)) {

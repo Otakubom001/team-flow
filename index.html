@@ -924,7 +924,7 @@ html[data-studio="ladyploy"] .dd.is-today{border:1.5px solid var(--primary);back
     </dialog>
     <dialog id="picker-panel" aria-labelledby="picker-heading">
         <h3 id="picker-heading">เพิ่มงานลงวันที่ <span id="picker-date"></span></h3>
-        <p>กดเลือกช่องทางที่จะลงในวันนี้ของแต่ละงาน ช่องทางที่มีวันกำกับคือลงวันอื่นอยู่ กดแล้วจะย้ายมาวันนี้ · งานที่เพิ่มจะเปลี่ยนสถานะเป็น “โพสต์แล้ว” ทันที</p>
+        <p>แสดงเฉพาะงานที่ยังไม่ได้ลงปฏิทิน งานใหม่อยู่บนสุด · กดเลือกช่องทางที่จะลงของแต่ละงาน กดได้มากกว่า 1 ปุ่ม · งานที่เพิ่มจะเปลี่ยนสถานะเป็น “โพสต์แล้ว” ทันที</p>
         <input id="picker-search" autofocus placeholder="ค้นหาเนื้อเรื่อง" aria-label="ค้นหาเนื้อเรื่อง" oninput="renderPicker()">
         <div id="picker-list"></div>
         <p id="picker-error" role="alert"></p>
@@ -2735,29 +2735,25 @@ function initKanbanDragDrop() {
         renderKanban();
     });
 }
-// Already out on one platform: offer it again so another platform can get its own day.
-// Recent ones only, unless searched for, to keep the list short.
-function canAddPlatform(c, searching) {
-    const list=platformList(c.platforms);
-    return !!c.postDate && list.length>0 && list.length<Object.keys(PLATFORMS).length && (searching || c.postDate>=localDay(dayFrom(new Date(),-30)));
+// Only work that is not on the calendar yet, newest first; episodes of one series stay together in order.
+function pickerStories(contents, keyword) {
+    return groupEpisodes(contents.filter(c=>c.status!=='posted' && !c.postDate && c.title.toLowerCase().includes(keyword))
+        .sort((a,b)=>(Date.parse(b.createdAt)||0)-(Date.parse(a.createdAt)||0) || a.title.localeCompare(b.title,'th')));
 }
 function renderPicker() {
     const list=byId('picker-list'), keyword=byId('picker-search').value.trim().toLowerCase();
-    const rows=loadData().contents.filter(c=>(c.status!=='posted'||canAddPlatform(c,!!keyword)) && c.title.toLowerCase().includes(keyword));
-    const priority=c=>c.status==='posted'?3:isReadyToPost(c) && !c.postDate?0:!c.postDate?1:2;
-    rows.sort((a,b)=>priority(a)-priority(b)||a.title.localeCompare(b.title,'th'));
+    const rows=pickerStories(loadData().contents,keyword);
     list.replaceChildren();
     for(const c of rows) {
         const row=document.createElement('div'), label=document.createElement('label'), input=document.createElement('input'), text=document.createElement('span'), detail=document.createElement('small');
-        if(!pickerPlatforms.has(c.id)) pickerPlatforms.set(c.id,new Set(c.postDate?platformsOn(c,selectedCalDate).filter(p=>p!=='none'):c.platforms));
+        if(!pickerPlatforms.has(c.id)) pickerPlatforms.set(c.id,new Set(c.platforms));
         const chosen=pickerPlatforms.get(c.id);
         const mark=()=>{const on=checkedStories.has(c.id);input.checked=on;row.classList.toggle('is-picked',on);row.classList.toggle('needs-platform',on&&!chosen.size);updatePickerButton();};
         row.className='pick-row';input.type='checkbox';
         input.onchange=()=>{if(input.checked)checkedStories.add(c.id);else checkedStories.delete(c.id);mark();};
-        text.textContent=c.title;detail.textContent=statusLabel(c.status)+' · '+(!c.postDate?'ยังไม่เลือกวัน':c.platforms.length?'เพิ่มช่องทางอื่นในวันนี้ได้':'ย้ายจาก '+postDateText(c));
-        const other=p=>c.postDate&&platformList(c.platforms).includes(p)&&platformDate(c,p)!==selectedCalDate?formatDateShort(platformDate(c,p)):'';
+        text.textContent=c.title;detail.textContent=statusLabel(c.status);
         // Choosing a platform also picks the story.
-        text.append(detail);label.append(input,text);row.append(label,platformButtons(chosen,()=>{if(chosen.size)checkedStories.add(c.id);mark();},{note:other}));list.append(row);mark();
+        text.append(detail);label.append(input,text);row.append(label,platformButtons(chosen,()=>{if(chosen.size)checkedStories.add(c.id);mark();}));list.append(row);mark();
     }
     if(!rows.length) list.textContent='ไม่พบงานที่เลือกได้';
     updatePickerButton();
@@ -2788,12 +2784,11 @@ byId('picker-save').onclick=async function(){
         let savedCount=0;
         for(const id of ids) {
             const original=loadData().contents.find(c=>c.id===id);
-            if(!original) { checkedStories.delete(id); continue; }
+            if(!original || original.status==='posted' || original.postDate) { checkedStories.delete(id); continue; }
             const updated={...original, updatedAt:new Date().toISOString()}, chosen=platformList(pickerPlatforms.get(id));
-            movePlatforms(updated, platformsOn(original,date).filter(p=>p!=='none'&&!chosen.includes(p)), null);
             movePlatforms(updated, chosen, date);
-            // A story already on the calendar keeps the status it will return to.
-            if(original.status!=='posted') { updated.calendarPreviousStatus = original.status; setQueuePosition(updated,'posted'); }
+            updated.calendarPreviousStatus = original.status;
+            setQueuePosition(updated,'posted');
             // Save status, date and posted timestamp together with concurrency protection.
             if(!await saveContent(updated)) break;
             Object.assign(original,updated);
