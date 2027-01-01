@@ -423,7 +423,7 @@ html[data-studio="ladyploy"] .dd.is-today{border:1.5px solid var(--primary);back
     </style>
     <link rel="stylesheet" href="midnight.css?v=3">
     <link rel="stylesheet" href="studios.css?v=8">
-    <link rel="stylesheet" href="calendar.css?v=1">
+    <link rel="stylesheet" href="calendar.css?v=2">
     <link rel="stylesheet" href="inbox.css?v=1">
     <link rel="stylesheet" href="ideas.css?v=1">
     <link rel="stylesheet" href="christmas.css?v=1">
@@ -924,7 +924,7 @@ html[data-studio="ladyploy"] .dd.is-today{border:1.5px solid var(--primary);back
     </dialog>
     <dialog id="picker-panel" aria-labelledby="picker-heading">
         <h3 id="picker-heading">เพิ่มงานลงวันที่ <span id="picker-date"></span></h3>
-        <p>กดเลือกช่องทางที่จะลงของแต่ละงาน ลงหลายที่ก็กดได้มากกว่า 1 ปุ่ม · งานที่เพิ่มจะเปลี่ยนสถานะเป็น “โพสต์แล้ว” ทันที</p>
+        <p>กดเลือกช่องทางที่จะลงในวันนี้ของแต่ละงาน ช่องทางที่มีวันกำกับคือลงวันอื่นอยู่ กดแล้วจะย้ายมาวันนี้ · งานที่เพิ่มจะเปลี่ยนสถานะเป็น “โพสต์แล้ว” ทันที</p>
         <input id="picker-search" autofocus placeholder="ค้นหาเนื้อเรื่อง" aria-label="ค้นหาเนื้อเรื่อง" oninput="renderPicker()">
         <div id="picker-list"></div>
         <p id="picker-error" role="alert"></p>
@@ -972,6 +972,10 @@ html[data-studio="ladyploy"] .dd.is-today{border:1.5px solid var(--primary);back
                 <div class="form-group">
                     <label id="content-platforms-label">ลงที่ไหน</label>
                     <div id="content-platforms"></div>
+                    <div class="split-dates" id="content-split-box" hidden>
+                        <label><input type="checkbox" id="content-split"> ลงคนละวัน (ตั้งวันแยกตามช่องทาง)</label>
+                        <div id="content-split-dates"></div>
+                    </div>
                 </div>
                 <div class="form-group">
                     <label>เนื้อหา</label>
@@ -1696,7 +1700,32 @@ function initQuill() {
 
 document.getElementById('btn-new-content').addEventListener('click', function() { openContentModal(); });
 
-let editorPlatforms = new Set();
+let editorPlatforms = new Set(), editorDates = {};
+function editorIsSplit() { return byId('content-split').checked && editorPlatforms.size > 1; }
+function renderEditorDates() {
+    const main = byId('content-post-date'), split = editorIsSplit();
+    byId('content-split-box').hidden = editorPlatforms.size < 2;
+    main.disabled = split;
+    byId('content-split-dates').replaceChildren(...(split ? platformList(editorPlatforms) : []).map(p => {
+        const row = document.createElement('label'), input = document.createElement('input');
+        row.className = 'split-row pf-' + p; row.innerHTML = platformIcon(p) + '<span>' + PLATFORMS[p].name + '</span>';
+        input.type = 'date'; input.id = 'content-date-' + p; input.value = editorDates[p] ??= main.value;
+        input.onchange = () => { editorDates[p] = input.value; };
+        row.append(input);
+        return row;
+    }));
+}
+document.getElementById('content-split').onchange = () => { editorDates = {}; renderEditorDates(); };
+// Writes the dates in the form to the story; false when a platform still needs one.
+function readEditorDates(item) {
+    item.platforms = platformList(editorPlatforms);
+    if (!editorIsSplit()) { item.postDate = byId('content-post-date').value; item.platformDates = null; return true; }
+    const missing = item.platforms.filter(p => !editorDates[p]);
+    if (missing.length === item.platforms.length) { item.postDate = ''; item.platformDates = null; return true; }
+    if (missing.length) { showToast('กรุณาเลือกวันที่จะลง ' + missing.map(p => PLATFORMS[p].name).join(', ')); byId('content-date-' + missing[0]).focus(); return false; }
+    setPlatformDates(item, Object.fromEntries(item.platforms.map(p => [p, editorDates[p]])));
+    return true;
+}
 function openContentModal(content) {
     initQuill();
     var modal = document.getElementById('modal-content');
@@ -1725,7 +1754,10 @@ function openContentModal(content) {
     }
     // Undo must never bring back the story that was open before this one.
     quill.update('silent'); quill.history.clear();
-    byId('content-platforms').replaceChildren(platformButtons(editorPlatforms, null, 'content-platforms-label'));
+    byId('content-platforms').replaceChildren(platformButtons(editorPlatforms, renderEditorDates, { labelId: 'content-platforms-label' }));
+    editorDates = {...content?.platformDates};
+    byId('content-split').checked = !!content?.platformDates;
+    renderEditorDates();
     openModal('modal-content');
 }
 
@@ -1760,6 +1792,8 @@ onceAtATime('btn-save-content', async function() {
     var id = document.getElementById('content-id').value;
     var title = document.getElementById('content-title').value.trim();
     if (!title) { showToast('กรุณาใส่ชื่อเรื่อง'); return; }
+    var chosenDates = {};
+    if (!readEditorDates(chosenDates)) return;
     data = loadData();
     var now = new Date().toISOString();
     var item;
@@ -1770,8 +1804,7 @@ onceAtATime('btn-save-content', async function() {
             data.contents[idx].content = quill.root.innerHTML;
             data.contents[idx].assignedTo = chosenAssignee('content-assigned', data.contents[idx].assignedTo);
             data.contents[idx].status = document.getElementById('content-status').value;
-            data.contents[idx].postDate = document.getElementById('content-post-date').value;
-            data.contents[idx].platforms = platformList(editorPlatforms);
+            Object.assign(data.contents[idx], chosenDates);
             data.contents[idx].updatedAt = now;
             item = data.contents[idx];
             // Clearing the date here is the same as taking it off the calendar: give back the earlier status.
@@ -1782,8 +1815,7 @@ onceAtATime('btn-save-content', async function() {
             id: genId(), title: title, content: quill.root.innerHTML,
             assignedTo: chosenAssignee('content-assigned', null),
             status: document.getElementById('content-status').value,
-            postDate: document.getElementById('content-post-date').value,
-            platforms: platformList(editorPlatforms),
+            ...chosenDates,
             createdAt: now, updatedAt: now, voiced: false, studioId: currentStudio
         };
         data.contents.push(item);
@@ -1836,7 +1868,7 @@ function renderKanban() {
                     (fresh ? '<span class="kc-new-badge">ใหม่</span>' : '') +
                     '<div class="kc-title">' + esc(c.title) + '</div>' +
                     '<div class="kc-meta">' + (studio().members.length ? '<div class="kc-avatar" style="background:' + color + '">' + esc(initial) + '</div>' : '') +
-                    '<span>' + (c.postDate ? formatDateShort(c.postDate) : '') + '</span></div>' +
+                    '<span>' + (c.platformDates ? '' : postDateText(c)) + '</span></div>' +
                     kanbanBadge + platformTags(c) +
                     '<div class="kc-actions"><button onclick="event.stopPropagation();openContentForEdit(\'' + c.id + '\')">' +
                     '<i class="fas fa-edit"></i> แก้ไข</button><button onclick="openStatusModal(\''+safeId(c.id)+'\')">ย้ายสถานะ</button></div></div>';
@@ -1950,7 +1982,7 @@ function renderCalendar() {
         if (dateStr === selectedCalDate) classes += ' selected';
         var dayEvents = getEventsForDate(dateStr);
         var holidays = getHolidaysForDate(dateStr);
-        var scheduledContents = data.contents.filter(function(c) { return c.postDate === dateStr; });
+        var scheduledContents = data.contents.filter(function(c) { return platformsOn(c, dateStr).length > 0; });
         // A past day with clips or scheduled posts: everything there has gone out on the page.
         var dayPosted = dateStr < todayStr && (scheduledContents.length > 0 || dayEvents.some(function(ev) { return ev.type === 'post_schedule'; }));
         if (dayPosted) classes += ' is-posted-day';
@@ -1961,9 +1993,9 @@ function renderCalendar() {
         });
         Object.keys(PLATFORMS).concat('none').forEach(function(p) {
             if (calPlatform !== 'all' && calPlatform !== p) return;
-            scheduledContents.filter(function(c) { return platformKeys(c).includes(p); }).forEach(function(c) {
+            scheduledContents.filter(function(c) { return platformsOn(c, dateStr).includes(p); }).forEach(function(c) {
                 var where = p === 'none' ? 'ยังไม่ระบุช่องทาง' : 'ลง ' + PLATFORMS[p].name;
-                chips.push('<div class="cal-chip pf-' + p + '" draggable="true" data-content-id="' + safeId(c.id) + '" title="' + esc(where + ': ' + c.title) + '">' +
+                chips.push('<div class="cal-chip pf-' + p + '" draggable="true" data-content-id="' + safeId(c.id) + '" data-platform="' + p + '" title="' + esc(where + ': ' + c.title) + '">' +
                     platformIcon(p) + '<span class="visually-hidden">' + where + ': </span><span class="chip-text">' + esc(c.title) + '</span></div>');
             });
         });
@@ -1994,10 +2026,10 @@ function addStoryOn(dateStr) {
 let calPlatform = 'all';
 function renderCalendarFilter() {
     const month = currentCalYear + '-' + String(currentCalMonth + 1).padStart(2, '0');
-    const rows = loadData().contents.filter(c => (c.postDate || '').startsWith(month));
+    const rows = loadData().contents.filter(c => postDates(c).some(d => d.startsWith(month)));
     const box = byId('cal-filter');
     box.replaceChildren(...['all', ...Object.keys(PLATFORMS), 'none'].map(p => {
-        const n = p === 'all' ? rows.length : rows.filter(c => platformKeys(c).includes(p)).length;
+        const n = p === 'all' ? rows.length : rows.filter(c => platformKeys(c).includes(p) && platformDate(c, p).startsWith(month)).length;
         const btn = document.createElement('button');
         btn.type = 'button'; btn.className = 'pf-btn pf-' + p;
         btn.setAttribute('aria-pressed', String(calPlatform === p));
@@ -2014,7 +2046,7 @@ function initCalendarDragDrop() {
     calBody.addEventListener('dragstart', function(e) {
         var dot = e.target.closest('.cal-chip[data-content-id]');
         if (!dot) return;
-        e.dataTransfer.setData('text/plain', dot.dataset.contentId);
+        e.dataTransfer.setData('text/plain', dot.dataset.contentId + '|' + dot.dataset.platform);
         e.dataTransfer.effectAllowed = 'move';
         setTimeout(function() { dot.classList.add('dragging'); }, 0);
     });
@@ -2040,17 +2072,18 @@ function initCalendarDragDrop() {
         var day = e.target.closest('.cal-day');
         if (!day) return;
         day.classList.remove('drag-over');
-        var contentId = e.dataTransfer.getData('text/plain');
+        // A chip is one platform of a story: only that one moves.
+        var [contentId, platform] = e.dataTransfer.getData('text/plain').split('|');
         var newDate = day.dataset.date;
-        if (!contentId || !newDate) return;
+        if (!contentId || !platform || !newDate) return;
         data = loadData();
         var item = data.contents.find(function(c) { return c.id === contentId; });
-        if (item && item.postDate !== newDate) {
-            item.postDate = newDate;
+        if (item && platformDate(item, platform) !== newDate) {
+            movePlatforms(item, [platform], newDate);
             item.updatedAt = new Date().toISOString();
             saveData(data);
             if(!await saveContent(item)) return;
-            showToast('ย้าย "' + item.title + '" ไปวันที่ ' + formatDate(newDate));
+            showToast('ย้าย "' + item.title + '"' + (platform === 'none' ? '' : ' (' + PLATFORMS[platform].name + ')') + ' ไปวันที่ ' + formatDate(newDate));
             renderCalendar();
         }
     });
@@ -2090,7 +2123,7 @@ function renderDayEvents() {
     label.textContent = 'วันที่ ' + formatDate(selectedCalDate);
     var events = getEventsForDate(selectedCalDate);
     var holidays = getHolidaysForDate(selectedCalDate);
-    var scheduled = data.contents.filter(function(c) { return c.postDate === selectedCalDate; });
+    var scheduled = data.contents.filter(function(c) { return platformsOn(c, selectedCalDate).length > 0; });
     var html = '';
     holidays.forEach(function(h) {
         html += '<div class="day-event-item"><div class="de-title"><i class="fas fa-star" style="color:#FDCB6E"></i> ' + esc(h.name) + '</div>' +
@@ -2118,22 +2151,37 @@ function scheduledStoryRow(story) {
     title.textContent = story.title;
     title.onclick = () => openContentForEdit(story.id);
     row.querySelector('.de-type').textContent = statusLabel(story.status);
-    const where = document.createElement('div'), chosen = new Set(story.platforms);
-    where.className = 'de-platforms'; where.innerHTML = '<span>ลงที่ไหน</span>';
-    where.append(platformButtons(chosen, async () => {
+    const day = selectedCalDate, here = platformsOn(story, day), chosen = new Set(here);
+    const elsewhere = p => platformList(story.platforms).includes(p) && !here.includes(p) ? formatDateShort(platformDate(story, p)) : '';
+    const where = document.createElement('div');
+    where.className = 'de-platforms'; where.innerHTML = '<span>วันนี้ลงที่ไหน</span>';
+    where.append(platformButtons(chosen, async (p, on) => {
         if (row.inert) return;
         row.inert = true;
-        const updated = {...story, platforms: platformList(chosen), updatedAt: new Date().toISOString()};
-        try { if (await saveContent(updated)) { Object.assign(story, updated); showToast('บันทึกช่องทางแล้ว'); } }
+        const updated = {...story, updatedAt: new Date().toISOString()};
+        if (on) movePlatforms(updated, [p], day);
+        else if (platformList(story.platforms).length === 1) { updated.platforms = []; updated.platformDates = null; }
+        else movePlatforms(updated, [p], null);
+        const from = on && elsewhere(p);
+        try { if (await saveContent(updated)) { Object.assign(story, updated); showToast(from ? 'ย้าย ' + PLATFORMS[p].name + ' จาก ' + from + ' มา ' + formatDateShort(day) + ' แล้ว' : 'บันทึกช่องทางแล้ว'); } }
         catch { showToast('บันทึกช่องทางไม่สำเร็จ กรุณาลองอีกครั้ง'); }
         finally { row.inert = false; renderCalendar(); }
-    }));
+    }, { note: elsewhere }));
     row.querySelector('.de-type').after(where);
     const actions = row.querySelector('.schedule-actions'), form = row.querySelector('form');
     const [move, remove] = actions.querySelectorAll('button');
-    const input = form.querySelector('input'), oldDate = story.postDate;
+    const input = form.querySelector('input'), oldDate = day;
+    // Several platforms today: choose which of them move, so they can go out on different days.
+    const moving = new Set(here);
+    if (here.length > 1) {
+        const pick = document.createElement('div');
+        pick.className = 'de-platforms'; pick.innerHTML = '<span>ย้ายเฉพาะช่องทาง</span>';
+        pick.append(platformButtons(moving, null, { only: here }));
+        form.prepend(pick);
+    }
+    const lastDay = postDates(story).length === 1;
     let legacyReturnStatus;
-    if (story.status === 'posted' && !story.calendarPreviousStatus) {
+    if (lastDay && story.status === 'posted' && !story.calendarPreviousStatus) {
         legacyReturnStatus = document.createElement('select');
         legacyReturnStatus.setAttribute('aria-label', 'สถานะที่จะคืนสำหรับงานเก่าที่ไม่ได้บันทึกสถานะเดิม');
         legacyReturnStatus.add(new Option('งานเก่า: เลือกสถานะที่จะคืน', ''));
@@ -2145,13 +2193,14 @@ function scheduledStoryRow(story) {
     move.onclick = () => {
         actions.hidden = true; form.hidden = false; input.value = oldDate; input.focus();
     };
-    form.querySelector('[type="button"]').onclick = () => {
+    form.querySelector('.btn[type="button"]').onclick = () => {
         form.hidden = true; actions.hidden = false; move.focus();
     };
     form.onsubmit = event => {
         event.preventDefault();
+        if (!moving.size) { showToast('กรุณาเลือกช่องทางที่จะย้าย'); return; }
         if (input.value === oldDate) { showToast('กรุณาเลือกวันใหม่'); return; }
-        changeDate(input.value);
+        changeDate(input.value, [...moving]);
     };
     remove.onclick = () => {
         if (legacyReturnStatus && !legacyReturnStatus.value) {
@@ -2159,20 +2208,21 @@ function scheduledStoryRow(story) {
             legacyReturnStatus.focus();
             return;
         }
-        if (confirm('เอา “' + story.title + '” ออกจากวันที่ ' + formatDate(oldDate) + ' และเก็บเนื้อเรื่องไว้ใช่ไหม?')) changeDate(null);
+        if (confirm('เอา “' + story.title + '” ออกจากวันที่ ' + formatDate(oldDate) + (lastDay ? ' และเก็บเนื้อเรื่องไว้ใช่ไหม?' : ' ใช่ไหม? ช่องทางที่ลงวันอื่นยังอยู่เหมือนเดิม'))) changeDate(null, here);
     };
-    async function changeDate(nextDate) {
+    async function changeDate(nextDate, list) {
         if (row.inert) return;
         row.inert = true;
         try {
-            const updated = {...story, postDate: nextDate, updatedAt: new Date().toISOString()};
-            if (!nextDate) restoreCalendarStatus(updated, legacyReturnStatus?.value);
+            const updated = {...story, updatedAt: new Date().toISOString()};
+            movePlatforms(updated, list, nextDate);
+            if (!updated.postDate) restoreCalendarStatus(updated, legacyReturnStatus?.value);
             if (!await saveContent(updated)) return;
             Object.assign(story, updated);
             renderCalendar();
             renderKanban(); renderContentList(); renderDashboard();
             if (byId('picker-panel').open) renderPicker();
-            showToast(nextDate ? 'ย้ายไปวันที่ ' + formatDate(nextDate) + ' แล้ว' : 'เอาออกจากปฏิทินแล้ว สถานะ: ' + statusLabel(story.status));
+            showToast(nextDate ? 'ย้ายไปวันที่ ' + formatDate(nextDate) + ' แล้ว' : story.postDate ? 'เอาออกจากวันที่ ' + formatDate(day) + ' แล้ว' : 'เอาออกจากปฏิทินแล้ว สถานะ: ' + statusLabel(story.status));
         } catch {
             showToast('บันทึกวันโพสต์ไม่สำเร็จ กรุณาลองอีกครั้ง');
         } finally { row.inert = false; }
@@ -2261,7 +2311,7 @@ document.getElementById('close-event-modal').addEventListener('click', function(
 function closeModal(id) { document.getElementById(id).classList.remove('show'); }
 // What the form held when it opened, to know whether closing would lose typing.
 function modalState(id) {
-    return JSON.stringify([...document.getElementById(id).querySelectorAll('input[id],select[id],textarea[id]')].map(f => f.value)
+    return JSON.stringify([...document.getElementById(id).querySelectorAll('input[id],select[id],textarea[id]')].map(f => f.type === 'checkbox' ? f.checked : f.value)
         .concat(id === 'modal-content' ? [quill.root.innerHTML, platformList(editorPlatforms).join()] : []));
 }
 function openModal(id) {
@@ -2329,7 +2379,7 @@ function showDashboardQueue(view, page = 0) {
     dashboardPage = Math.max(0, Math.min(page, Math.ceil(rows.length/5)-1));
     byId('queue-heading').textContent = dashboardViews[view][0];
     byId('recent-items').innerHTML = rows.slice(dashboardPage*5,dashboardPage*5+5).map(c =>
-        '<button class="queue-row" onclick="openContentForEdit(\''+safeId(c.id)+'\')"><b>'+esc(c.title)+'</b><span>'+(studio().members.length ? esc(c.assignedTo || 'ยังไม่ระบุ')+' · ' : '')+esc(c.postDate ? formatDateShort(c.postDate) : 'ยังไม่เลือกวัน')+'</span></button>'
+        '<button class="queue-row" onclick="openContentForEdit(\''+safeId(c.id)+'\')"><b>'+esc(c.title)+'</b><span>'+(studio().members.length ? esc(c.assignedTo || 'ยังไม่ระบุ')+' · ' : '')+esc(postDateText(c) || 'ยังไม่เลือกวัน')+'</span></button>'
     ).join('') || '<div class="empty-state">ไม่มีงานในรายการนี้</div>';
     pager('queue-pager',dashboardPage,rows.length,5,p => showDashboardQueue(view,p));
 }
@@ -2344,7 +2394,7 @@ function dashboardPlan(contents, events, now) {
         const d = dayFrom(now, i), key = localDay(d), y = d.getFullYear();
         const hol = (holidays[y] ||= importantDatesForYear(y))
             .filter(h => h.month === d.getMonth() && d.getDate() >= h.day && d.getDate() <= (h.endDay || h.day)).map(h => h.name);
-        const posts = contents.filter(c => c.postDate === key && (isCalendarScheduled(c) || c.status === 'posted')).map(c => c.title)
+        const posts = contents.filter(c => postDates(c).includes(key) && (isCalendarScheduled(c) || c.status === 'posted')).map(c => c.title)
             .concat(events.filter(e => e.date === key && e.type === 'post_schedule').map(e => e.title));
         days.push({ date: d, posts, holidays: hol });
     }
@@ -2353,12 +2403,12 @@ function dashboardPlan(contents, events, now) {
     const age = c => { const t = Date.parse(c.createdAt); return Number.isFinite(t) ? Math.floor((now - t) / dayMs) : 0; };
     return {
         days,
-        last30: posted.filter(c => c.postDate > ago(30) && c.postDate <= today).length,
-        prev30: posted.filter(c => c.postDate > ago(60) && c.postDate <= ago(30)).length,
+        last30: posted.filter(c => postDates(c)[0] > ago(30) && postDates(c)[0] <= today).length,
+        prev30: posted.filter(c => postDates(c)[0] > ago(60) && postDates(c)[0] <= ago(30)).length,
         stock: contents.filter(c => c.status !== 'posted' && isReadyToPost(c)).length,
         oldestWaiting: contents.filter(c => c.status === 'waiting_clip').reduce((m, c) => Math.max(m, age(c)), 0),
         stale: contents.filter(c => c.status !== 'posted' && Date.parse(c.updatedAt) < now - STALE_STORY_DAYS * dayMs).length,
-        next: contents.filter(c => isCalendarScheduled(c) && c.postDate >= today).map(c => c.postDate).sort()[0] || '',
+        next: contents.filter(isCalendarScheduled).flatMap(postDates).filter(d => d >= today).sort()[0] || '',
         emptyWeek: days.slice(0, 7).filter(d => !d.posts.length).length,
     };
 }
@@ -2452,7 +2502,7 @@ function renderContentList() {
     storyPage=Math.max(0,Math.min(storyPage,Math.ceil(rows.length/10)-1));
     byId('content-list').innerHTML=rows.length ? '<div class="story-line story-head"><span>เรื่อง</span><span class="story-owner">ผู้รับผิดชอบ</span><span>สถานะ</span><span>วันโพสต์</span></div>'+rows.slice(storyPage*10,storyPage*10+10).map(c=>
         '<div class="story-line"><button class="story-title" onclick="openContentForEdit(\''+safeId(c.id)+'\')">'+esc(c.title)+'</button><span class="story-owner">'+esc(c.assignedTo || '—')+'</span><span class="row-status"><span class="status-badge status-'+safeId(c.status)+'">'+esc(statusLabel(c.status))+'</span>'+
-        '</span><span>'+esc(c.postDate?formatDateShort(c.postDate):'—')+'</span></div>'
+        '</span><span>'+esc(postDateText(c)||'—')+'</span></div>'
     ).join('') : '<div class="empty-state">ไม่พบเนื้อเรื่อง</div>';
     pager('story-pager',storyPage,rows.length,10,p=>{storyPage=p;renderContentList();});
 }
@@ -2469,27 +2519,57 @@ const PLATFORMS = {
     tiktok: { name: 'TikTok', icon: 'fab fa-tiktok' }
 };
 const platformPattern = /^<!--teamflow-platforms:([a-z,]*)-->/;
+// One date per platform, only when they differ. post_date always holds the last of them, so the Drive
+// sync and the "posted" column wait for the final post. Dates that disagree with post_date (moved
+// from an older open tab) are ignored.
+const platformDatePattern = /^<!--teamflow-dates:([a-z0-9=,-]*)-->/;
 function platformList(values) { const has = new Set(values || []); return Object.keys(PLATFORMS).filter(p => has.has(p)); }
 function platformKeys(c) { const list = platformList(c.platforms); return list.length ? list : ['none']; }
+function platformDate(c, p) { return c.platformDates?.[p] || c.postDate || ''; }
+// Every day the story goes out, earliest first.
+function postDates(c) { return c.postDate ? [...new Set(platformKeys(c).map(p => platformDate(c, p)))].sort() : []; }
+function platformsOn(c, date) { return c.postDate ? platformKeys(c).filter(p => platformDate(c, p) === date) : []; }
+function postDateText(c) { return postDates(c).map(formatDateShort).join(' · '); }
+function splitDates(platforms, dates, postDate) {
+    if (!dates || !postDate) return null;
+    const days = platforms.map(p => dates[p] || postDate);
+    return new Set(days).size > 1 && days.slice().sort().at(-1) === postDate ? Object.fromEntries(platforms.map((p, i) => [p, days[i]])) : null;
+}
+function setPlatformDates(c, dates) {
+    c.platforms = platformList(Object.keys(dates));
+    c.postDate = c.platforms.map(p => dates[p]).sort().at(-1) || null;
+    c.platformDates = splitDates(c.platforms, dates, c.postDate);
+}
+// Put these platforms on a day (null takes them off); the story's other platforms keep theirs.
+// With nothing left on the calendar the platforms stay, as the plan for next time.
+function movePlatforms(c, list, date) {
+    if (list.includes('none')) { c.postDate = date; c.platformDates = null; return; }
+    const dates = {};
+    if (c.postDate) platformList(c.platforms).forEach(p => { dates[p] = platformDate(c, p); });
+    list.forEach(p => { if (date) dates[p] = date; else delete dates[p]; });
+    if (Object.keys(dates).length) setPlatformDates(c, dates);
+    else if (list.length) { c.postDate = null; c.platformDates = null; }
+}
 function platformGlyph(p) { return '<i class="' + (PLATFORMS[p]?.icon || 'fas fa-question') + '" aria-hidden="true"></i>'; }
 function platformIcon(p) { return '<span class="pf-ico">' + platformGlyph(p) + '</span>'; }
 function platformTags(c) {
     const list = platformList(c.platforms);
-    return list.length ? '<div class="pf-tags">' + list.map(p => '<span class="pf-tag pf-' + p + '">' + platformIcon(p) + PLATFORMS[p].name + '</span>').join('') + '</div>' : '';
+    return list.length ? '<div class="pf-tags">' + list.map(p => '<span class="pf-tag pf-' + p + '">' + platformIcon(p) + PLATFORMS[p].name + (c.platformDates ? ' ' + formatDateShort(platformDate(c, p)) : '') + '</span>').join('') + '</div>' : '';
 }
-// Toggle buttons bound to a Set of platform ids.
-function platformButtons(chosen, onChange, labelId) {
+// Toggle buttons bound to a Set of platform ids. only: limit the choices; note(p): small text while off.
+function platformButtons(chosen, onChange, { labelId, only, note } = {}) {
     const group = document.createElement('div');
     group.className = 'pf-group'; group.setAttribute('role', 'group');
     if (labelId) group.setAttribute('aria-labelledby', labelId); else group.setAttribute('aria-label', 'ลงที่ไหน');
     for (const [p, info] of Object.entries(PLATFORMS)) {
+        if (only && !only.includes(p)) continue;
         const btn = document.createElement('button');
-        btn.type = 'button'; btn.className = 'pf-btn pf-' + p; btn.innerHTML = platformGlyph(p) + info.name;
+        btn.type = 'button'; btn.className = 'pf-btn pf-' + p; btn.innerHTML = platformGlyph(p) + info.name + (note?.(p) ? '<small>' + esc(note(p)) + '</small>' : '');
         btn.setAttribute('aria-pressed', String(chosen.has(p)));
         btn.onclick = () => {
             if (!chosen.delete(p)) chosen.add(p);
             btn.setAttribute('aria-pressed', String(chosen.has(p)));
-            if (onChange) onChange();
+            if (onChange) onChange(p, chosen.has(p));
         };
         group.append(btn);
     }
@@ -2499,7 +2579,9 @@ function unpackContent(row) {
     originalRows.set(row.id,row);
     const body=row.content||'', metadata=body.match(metaPattern);
     const rest=metadata?body.slice(metadata[0].length):body, where=rest.match(platformPattern);
-    return {id:row.id,title:row.title,content:where?rest.slice(where[0].length):rest,platforms:platformList(where?.[1].split(',')),
+    const after=where?rest.slice(where[0].length):rest, when=after.match(platformDatePattern), platforms=platformList(where?.[1].split(','));
+    return {id:row.id,title:row.title,content:when?after.slice(when[0].length):after,platforms,
+        platformDates:splitDates(platforms,when&&Object.fromEntries(when[1].split(',').map(x=>x.split('='))),row.post_date),
         assignedTo:row.assigned_to,status:row.status,postDate:row.post_date,createdAt:row.created_at,
         updatedAt:row.updated_at,voiced:!!row.voiced,studioId:rowStudio(row),rank:metadata?.[1] || legacyRank(row),
         postedAt:metadata?Number(metadata[2]):(row.status==='posted'?Date.parse(row.updated_at || row.created_at)||0:0),
@@ -2587,8 +2669,9 @@ async function saveContent(c) {
     if (c.status !== 'posted') c.calendarPreviousStatus = null;
     if(!c.rank || (old && c.status!==old.status && c.rank===unpackContent(old).rank)) setQueuePosition(c,c.status);
     const platforms = platformList(c.platforms || (old && unpackContent(old).platforms));
+    const dates = splitDates(platforms, c.platformDates, c.postDate);
     const returnStatus = c.calendarPreviousStatus ? ' '+c.calendarPreviousStatus : '';
-    const row={id:c.id,title:c.title,content:'<!--teamflow-queue:v1 '+c.rank+' '+(c.postedAt||0)+returnStatus+'-->'+(platforms.length?'<!--teamflow-platforms:'+platforms.join()+'-->':'')+(c.content||''),
+    const row={id:c.id,title:c.title,content:'<!--teamflow-queue:v1 '+c.rank+' '+(c.postedAt||0)+returnStatus+'-->'+(platforms.length?'<!--teamflow-platforms:'+platforms.join()+'-->':'')+(dates?'<!--teamflow-dates:'+platforms.map(p=>p+'='+dates[p]).join()+'-->':'')+(c.content||''),
         // assigned_to is NOT NULL in production; studios without members store ''.
         assigned_to:c.assignedTo||'',status:c.status,post_date:c.postDate||null,created_at:c.createdAt,updated_at:c.updatedAt,voiced:!!c.voiced};
     if(studiosEnabled) row.studio_id=c.studioId;
@@ -2652,22 +2735,29 @@ function initKanbanDragDrop() {
         renderKanban();
     });
 }
+// Already out on one platform: offer it again so another platform can get its own day.
+// Recent ones only, unless searched for, to keep the list short.
+function canAddPlatform(c, searching) {
+    const list=platformList(c.platforms);
+    return !!c.postDate && list.length>0 && list.length<Object.keys(PLATFORMS).length && (searching || c.postDate>=localDay(dayFrom(new Date(),-30)));
+}
 function renderPicker() {
     const list=byId('picker-list'), keyword=byId('picker-search').value.trim().toLowerCase();
-    const rows=loadData().contents.filter(c=>c.status!=='posted' && c.title.toLowerCase().includes(keyword));
-    const priority=c=>isReadyToPost(c) && !c.postDate?0:!c.postDate?1:2;
+    const rows=loadData().contents.filter(c=>(c.status!=='posted'||canAddPlatform(c,!!keyword)) && c.title.toLowerCase().includes(keyword));
+    const priority=c=>c.status==='posted'?3:isReadyToPost(c) && !c.postDate?0:!c.postDate?1:2;
     rows.sort((a,b)=>priority(a)-priority(b)||a.title.localeCompare(b.title,'th'));
     list.replaceChildren();
     for(const c of rows) {
         const row=document.createElement('div'), label=document.createElement('label'), input=document.createElement('input'), text=document.createElement('span'), detail=document.createElement('small');
-        if(!pickerPlatforms.has(c.id)) pickerPlatforms.set(c.id,new Set(c.platforms));
+        if(!pickerPlatforms.has(c.id)) pickerPlatforms.set(c.id,new Set(c.postDate?platformsOn(c,selectedCalDate).filter(p=>p!=='none'):c.platforms));
         const chosen=pickerPlatforms.get(c.id);
         const mark=()=>{const on=checkedStories.has(c.id);input.checked=on;row.classList.toggle('is-picked',on);row.classList.toggle('needs-platform',on&&!chosen.size);updatePickerButton();};
         row.className='pick-row';input.type='checkbox';
         input.onchange=()=>{if(input.checked)checkedStories.add(c.id);else checkedStories.delete(c.id);mark();};
-        text.textContent=c.title;detail.textContent=statusLabel(c.status)+' · '+(c.postDate?'ย้ายจาก '+formatDateShort(c.postDate):'ยังไม่เลือกวัน');
+        text.textContent=c.title;detail.textContent=statusLabel(c.status)+' · '+(!c.postDate?'ยังไม่เลือกวัน':c.platforms.length?'เพิ่มช่องทางอื่นในวันนี้ได้':'ย้ายจาก '+postDateText(c));
+        const other=p=>c.postDate&&platformList(c.platforms).includes(p)&&platformDate(c,p)!==selectedCalDate?formatDateShort(platformDate(c,p)):'';
         // Choosing a platform also picks the story.
-        text.append(detail);label.append(input,text);row.append(label,platformButtons(chosen,()=>{if(chosen.size)checkedStories.add(c.id);mark();}));list.append(row);mark();
+        text.append(detail);label.append(input,text);row.append(label,platformButtons(chosen,()=>{if(chosen.size)checkedStories.add(c.id);mark();},{note:other}));list.append(row);mark();
     }
     if(!rows.length) list.textContent='ไม่พบงานที่เลือกได้';
     updatePickerButton();
@@ -2698,10 +2788,12 @@ byId('picker-save').onclick=async function(){
         let savedCount=0;
         for(const id of ids) {
             const original=loadData().contents.find(c=>c.id===id);
-            if(!original || original.status==='posted') { checkedStories.delete(id); continue; }
-            const updated={...original, platforms:platformList(pickerPlatforms.get(id)), postDate:date, updatedAt:new Date().toISOString()};
-            updated.calendarPreviousStatus = original.status;
-            setQueuePosition(updated,'posted');
+            if(!original) { checkedStories.delete(id); continue; }
+            const updated={...original, updatedAt:new Date().toISOString()}, chosen=platformList(pickerPlatforms.get(id));
+            movePlatforms(updated, platformsOn(original,date).filter(p=>p!=='none'&&!chosen.includes(p)), null);
+            movePlatforms(updated, chosen, date);
+            // A story already on the calendar keeps the status it will return to.
+            if(original.status!=='posted') { updated.calendarPreviousStatus = original.status; setQueuePosition(updated,'posted'); }
             // Save status, date and posted timestamp together with concurrency protection.
             if(!await saveContent(updated)) break;
             Object.assign(original,updated);

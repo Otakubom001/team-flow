@@ -16,6 +16,14 @@ html[data-studio="ladyploy"] { --cal-now: var(--primary); }
 .pf-tags { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 8px; }
 .pf-tag { display: inline-flex; align-items: center; gap: 6px; padding-right: 7px; border-radius: 5px; overflow: hidden; background: color-mix(in srgb, var(--pf) 16%, var(--card-bg)); font-size: 11px; }
 
+.pf-btn small { padding-left: 7px; border-left: 1px solid var(--border); font-size: 11px; } .pf-btn[aria-pressed="true"] small { display: none; }
+.split-dates { margin-top: 12px; } .split-dates[hidden] { display: none; }
+.split-dates > label { display: inline-flex; align-items: center; gap: 8px; cursor: pointer; } .split-dates input[type="checkbox"] { width: auto; }
+#content-split-dates { display: flex; flex-wrap: wrap; gap: 8px; } #content-split-dates:not(:empty) { margin-top: 10px; }
+#content-split-dates .split-row { display: flex; align-items: center; gap: 9px; margin: 0; border: 1px solid var(--border); border-radius: 8px; overflow: hidden; } .split-row .pf-ico { width: 30px; font-size: 14px; }
+.split-row input[type="date"] { width: auto; border: 0; border-left: 1px solid var(--border); border-radius: 0; }
+#content-post-date:disabled { opacity: .45; }
+
 /* Month bar */
 .calendar-nav { display: flex; align-items: center; gap: 10px; margin-bottom: 14px; }
 .calendar-nav h2 { flex: 1; text-align: center; font-size: 28px; font-weight: 700; line-height: 1.2; }

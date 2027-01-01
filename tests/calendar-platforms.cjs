@@ -24,6 +24,23 @@ const run = code => vm.runInContext(code, ctx);
         run('c.platforms = []'); await run('saveContent(c)');
         assert.ok(!stored.content.includes('platforms'));
     }
+    // Separate days: post_date is the last one, and each move touches only its platform.
+    ctx.row = stored = { id: 'b', title: 'B', content: '<p>Body</p>', status: 'ready', post_date: null, created_at: '2026-12-01', updated_at: '2026-12-01' };
+    const reload = async () => { assert.equal(await run('saveContent(c)'), true); ctx.row = stored; run('c = unpackContent(row)'); return JSON.parse(run('JSON.stringify([c.postDate, c.platformDates, postDates(c), c.content])')); };
+    run("c = unpackContent(row); movePlatforms(c, ['facebook', 'youtube'], '2027-01-06')");
+    assert.deepEqual(await reload(), ['2027-01-06', null, ['2027-01-06'], '<p>Body</p>']);
+    assert.ok(!stored.content.includes('dates'));
+    run("movePlatforms(c, ['youtube'], '2027-01-08')");
+    assert.deepEqual(await reload(), ['2027-01-08', { facebook: '2027-01-06', youtube: '2027-01-08' }, ['2027-01-06', '2027-01-08'], '<p>Body</p>']);
+    assert.deepEqual([...run("platformsOn(c, '2027-01-06')")], ['facebook']);
+    ctx.row = { ...stored, post_date: '2027-01-20' }; // moved as a whole from an older page
+    assert.deepEqual([...run('postDates(unpackContent(row))')], ['2027-01-20']);
+    ctx.row = stored; run('c = unpackContent(row)');
+    run("movePlatforms(c, ['youtube'], null)");
+    assert.deepEqual(await reload(), ['2027-01-06', null, ['2027-01-06'], '<p>Body</p>']);
+    run("movePlatforms(c, ['facebook'], null)");
+    assert.deepEqual(await reload(), [null, null, [], '<p>Body</p>']);
+    assert.deepEqual([...run('c.platforms')], ['facebook'], 'the plan stays after leaving the calendar');
     const holy = { 1: [1,7,15,22,30], 2: [6,14,21], 3: [1,7,15,22,30], 4: [6,14,21,29], 5: [5,13,20,28], 6: [4,12,19,27], 7: [3,11,18,26],
         8: [2,10,17,25,31], 9: [8,15,23,30], 10: [8,15,23,29], 11: [6,13,21,28], 12: [6,13,21,27] };
     for (let d = new Date(Date.UTC(2027, 0, 1)); d.getUTCFullYear() === 2027; d.setUTCDate(d.getUTCDate() + 1)) {
